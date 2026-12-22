@@ -69,12 +69,11 @@ export function useTryOnState(customController?: TryOnController) {
     getOrCreateController().reset();
   }, [getOrCreateController]);
 
-  const handleToggleFacingMode = useCallback(
-    async (): Promise<MediaStream | null | undefined> => {
-      return getOrCreateController().toggleFacingMode();
-    },
-    [getOrCreateController],
-  );
+  const handleToggleFacingMode = useCallback(async (): Promise<
+    MediaStream | null | undefined
+  > => {
+    return getOrCreateController().toggleFacingMode();
+  }, [getOrCreateController]);
 
   const handleTrackingStatusChange = useCallback(
     (status: "detected" | "lost") => {

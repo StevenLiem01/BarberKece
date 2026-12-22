@@ -21,10 +21,7 @@ describe("extractHairGeometry", () => {
     // 0 1 1 0
     // 0 0 0 0
     const mask = new Uint8Array([
-      0, 0, 0, 0,
-      0, 1, 1, 0,
-      0, 1, 1, 0,
-      0, 0, 0, 0,
+      0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0,
     ]);
     const result = extractHairGeometry(mask, 4, 4, { minValidPixels: 1 });
     expect(result.isValid).toBe(true);
@@ -44,11 +41,7 @@ describe("extractHairGeometry", () => {
     // 1 1 1
     // 1 1 1
     // 1 1 1
-    const mask = new Uint8Array([
-      1, 1, 1,
-      1, 1, 1,
-      1, 1, 1,
-    ]);
+    const mask = new Uint8Array([1, 1, 1, 1, 1, 1, 1, 1, 1]);
     const result = extractHairGeometry(mask, 3, 3, { minValidPixels: 1 });
     expect(result.isValid).toBe(true);
     expect(result.leftX).toBe(0);
@@ -56,7 +49,7 @@ describe("extractHairGeometry", () => {
     expect(result.topY).toBe(0);
     expect(result.bottomY).toBe(1);
     // Centroid of a full 3x3 square is exactly in the middle (1, 1) -> 1 / 3 is roughly 0.333, but actually sumX = 9, avgX = 1 -> 1/3 = 0.333... wait, for 0,1,2, sum is 3. 3 * 3 = 9. 9 / 9 = 1. Normalized: 1 / 3 = 0.3333.
-    expect(result.centroidX).toBeCloseTo(1 / 3); 
+    expect(result.centroidX).toBeCloseTo(1 / 3);
   });
 
   it("extracts a single-pixel region correctly if threshold is 1", () => {
@@ -78,10 +71,7 @@ describe("extractHairGeometry", () => {
     // 4x2 image (width 4, height 2)
     // 0 1 1 0
     // 0 0 0 0
-    const mask = new Uint8Array([
-      0, 1, 1, 0,
-      0, 0, 0, 0,
-    ]);
+    const mask = new Uint8Array([0, 1, 1, 0, 0, 0, 0, 0]);
     const result = extractHairGeometry(mask, 4, 2, { minValidPixels: 1 });
     expect(result.isValid).toBe(true);
     expect(result.leftX).toBe(0.25);
@@ -108,12 +98,17 @@ describe("extractHairGeometry", () => {
     // 0 2
     // 2 0
     const mask = new Uint8Array([0, 2, 2, 0]);
-    
+
     // Look for 1 (default) -> should fail
-    expect(extractHairGeometry(mask, 2, 2, { minValidPixels: 1 }).isValid).toBe(false);
+    expect(extractHairGeometry(mask, 2, 2, { minValidPixels: 1 }).isValid).toBe(
+      false,
+    );
 
     // Look for 2 -> should pass
-    const result = extractHairGeometry(mask, 2, 2, { hairCategoryValue: 2, minValidPixels: 1 });
+    const result = extractHairGeometry(mask, 2, 2, {
+      hairCategoryValue: 2,
+      minValidPixels: 1,
+    });
     expect(result.isValid).toBe(true);
     expect(result.leftX).toBe(0);
     expect(result.rightX).toBe(1);
@@ -145,12 +140,8 @@ describe("extractHairGeometry", () => {
     // 0 0 0
     // 0 1 0
     // 0 0 0
-    const mask = new Uint8Array([
-      0, 0, 0,
-      0, 1, 0,
-      0, 0, 0,
-    ]);
-    
+    const mask = new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0, 0]);
+
     // Default threshold is 10, so this 1 pixel should be rejected
     const defaultResult = extractHairGeometry(mask, 3, 3);
     expect(defaultResult.isValid).toBe(false);
@@ -160,7 +151,9 @@ describe("extractHairGeometry", () => {
     expect(tightResult.isValid).toBe(false);
 
     // Allowing the pixel through
-    const allowedResult = extractHairGeometry(mask, 3, 3, { minValidPixels: 1 });
+    const allowedResult = extractHairGeometry(mask, 3, 3, {
+      minValidPixels: 1,
+    });
     expect(allowedResult.isValid).toBe(true);
   });
 });

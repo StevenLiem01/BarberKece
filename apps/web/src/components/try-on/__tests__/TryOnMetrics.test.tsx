@@ -96,7 +96,9 @@ describe("TryOnMetrics - Collapsible Runtime Metrics Debug Panel", () => {
     const root = createRoot(container);
 
     act(() => {
-      root.render(<TryOnMetrics metrics={dummyMetrics} defaultCollapsed={true} />);
+      root.render(
+        <TryOnMetrics metrics={dummyMetrics} defaultCollapsed={true} />,
+      );
     });
 
     // Initially collapsed

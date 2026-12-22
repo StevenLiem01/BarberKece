@@ -45,13 +45,19 @@ export class CameraController {
 
       const track = newStream.getVideoTracks()[0];
       if (track && typeof track.getCapabilities === "function") {
-        const caps = track.getCapabilities() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
-        if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & {
+          zoom?: { min: number; max: number };
+        };
+        if (
+          caps.zoom &&
+          typeof caps.zoom.min === "number" &&
+          typeof caps.zoom.max === "number"
+        ) {
           const desiredZoom = 1.75;
           if (desiredZoom >= caps.zoom.min && desiredZoom <= caps.zoom.max) {
             try {
               await track.applyConstraints({
-                advanced: [{ zoom: desiredZoom } as any]
+                advanced: [{ zoom: desiredZoom } as any],
               });
             } catch (e) {
               // Ignore failure to apply zoom constraint; we don't want to fail the camera startup

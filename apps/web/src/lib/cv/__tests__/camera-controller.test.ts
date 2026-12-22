@@ -247,4 +247,3 @@ describe("CameraController", () => {
     expect(controller.getStream()).toBeNull();
   });
 });
-

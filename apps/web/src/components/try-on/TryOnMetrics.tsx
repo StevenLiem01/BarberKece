@@ -38,8 +38,7 @@ export function TryOnMetrics({
   const p = metrics.profile;
   const track = stream?.getVideoTracks()[0];
   const settings = track?.getSettings() as
-    | (MediaTrackSettings & { resizeMode?: string; zoom?: number })
-    | undefined;
+    (MediaTrackSettings & { resizeMode?: string; zoom?: number }) | undefined;
 
   const trackAny = track as any;
   const caps =
@@ -64,7 +63,7 @@ export function TryOnMetrics({
 
   const vidW = video?.videoWidth ?? 0;
   const vidH = video?.videoHeight ?? 0;
-  
+
   const infW = p?.videoWidth ?? 0;
   const infH = p?.videoHeight ?? 0;
 
@@ -87,7 +86,10 @@ export function TryOnMetrics({
     objectFit = window.getComputedStyle(canvas).objectFit;
   }
 
-  const sourceType = infW > 0 && vidW > 0 && (infW !== vidW || infH !== vidH) ? "HTMLCanvasElement" : "HTMLVideoElement";
+  const sourceType =
+    infW > 0 && vidW > 0 && (infW !== vidW || infH !== vidH)
+      ? "HTMLCanvasElement"
+      : "HTMLVideoElement";
 
   return (
     <div className="bg-black/90 text-lime-400 font-mono text-[10px] sm:text-xs p-2 rounded-lg shadow-xl border border-lime-500/40 pointer-events-auto flex flex-col gap-1 max-h-[85vh] overflow-y-auto">
@@ -140,7 +142,12 @@ export function TryOnMetrics({
             fps: {settings?.frameRate ? Math.round(settings.frameRate) : "?"}
           </div>
           <div>resize: {settings?.resizeMode ?? "unsupported"}</div>
-          <div>zoom: {settings?.zoom !== undefined ? settings.zoom.toFixed(2) : "unsupported"}</div>
+          <div>
+            zoom:{" "}
+            {settings?.zoom !== undefined
+              ? settings.zoom.toFixed(2)
+              : "unsupported"}
+          </div>
         </div>
       </div>
 
@@ -219,4 +226,3 @@ export function TryOnMetrics({
     </div>
   );
 }
-

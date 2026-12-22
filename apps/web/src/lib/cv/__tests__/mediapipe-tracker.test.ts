@@ -185,7 +185,10 @@ describe("MediaPipeFaceTracker", () => {
 
     const result = tracker.detectForVideo(mockCanvas, 4000);
 
-    expect(mockLandmarker.detectForVideo).toHaveBeenCalledWith(mockCanvas, 4000);
+    expect(mockLandmarker.detectForVideo).toHaveBeenCalledWith(
+      mockCanvas,
+      4000,
+    );
     expect(result).toEqual({
       landmarks: mockLandmarks,
     });
@@ -216,4 +219,3 @@ describe("MediaPipeFaceTracker", () => {
     expect(mockLandmarker.detectForVideo).not.toHaveBeenCalled();
   });
 });
-

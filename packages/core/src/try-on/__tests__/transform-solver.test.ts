@@ -92,7 +92,7 @@ describe("TransformSolver", () => {
 
     const transform2 = solveTransform(pose2, calibration, 480, 640);
     expect(transform2?.width).toBe(192); // Hairstyle is exactly 192px (which is 40% of 480)
-    
+
     // Invariant check: ratio of hairstyle width to canvas width must be identical (0.4)
     expect(transform1!.width / 1280).toBeCloseTo(0.4);
     expect(transform2!.width / 480).toBeCloseTo(0.4);

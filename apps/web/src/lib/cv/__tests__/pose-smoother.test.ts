@@ -9,7 +9,11 @@ describe("PoseSmoother", () => {
   });
 
   it("should return the exact input on the first call (no history)", () => {
-    const pose = { anchor: { x: 10, y: 20 }, eyeDistancePx: 2, roll: Math.PI / 4 };
+    const pose = {
+      anchor: { x: 10, y: 20 },
+      eyeDistancePx: 2,
+      roll: Math.PI / 4,
+    };
     const smoothed = smoother.smooth(pose as any, 1000);
     expect(smoothed.anchor.x).toBe(10);
     expect(smoothed.anchor.y).toBe(20);
@@ -19,11 +23,19 @@ describe("PoseSmoother", () => {
 
   it("should handle roll angle wraparound across ±π smoothly", () => {
     // Start slightly below π
-    const pose1 = { anchor: { x: 0, y: 0 }, eyeDistancePx: 1, roll: Math.PI - 0.1 };
+    const pose1 = {
+      anchor: { x: 0, y: 0 },
+      eyeDistancePx: 1,
+      roll: Math.PI - 0.1,
+    };
     smoother.smooth(pose1 as any, 1000);
 
     // Step slightly above -π (which is physically very close to the previous angle)
-    const pose2 = { anchor: { x: 0, y: 0 }, eyeDistancePx: 1, roll: -Math.PI + 0.1 };
+    const pose2 = {
+      anchor: { x: 0, y: 0 },
+      eyeDistancePx: 1,
+      roll: -Math.PI + 0.1,
+    };
     const smoothed = smoother.smooth(pose2 as any, 1033);
 
     // The smoothed value should NOT drop through 0. It should stay near ±π.

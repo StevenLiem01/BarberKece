@@ -18,7 +18,7 @@ const DUMMY_CALIBRATION: AssetCalibration = {
   heightMultiplier: 4.0,
   // Align center of the asset to the anchor
   anchorOffsetX: 0,
-  anchorOffsetY: 0.10,
+  anchorOffsetY: 0.1,
 };
 
 export function VirtualTryOn() {
@@ -126,10 +126,7 @@ export function VirtualTryOn() {
 
       {/* 1. Privacy / Idle Screen */}
       {primaryState === "idle" && (
-        <TryOnPrivacyScreen
-          onAccept={handleStart}
-          isInitializing={false}
-        />
+        <TryOnPrivacyScreen onAccept={handleStart} isInitializing={false} />
       )}
 
       {/* 2. Video / Canvas Container */}
@@ -143,8 +140,9 @@ export function VirtualTryOn() {
       />
       <canvas
         ref={canvasRef}
-        className={`absolute inset-0 w-full h-full object-contain pointer-events-none transition-opacity duration-300 ${primaryState === "running" ? "opacity-100" : "opacity-0"
-          }`}
+        className={`absolute inset-0 w-full h-full object-contain pointer-events-none transition-opacity duration-300 ${
+          primaryState === "running" ? "opacity-100" : "opacity-0"
+        }`}
         aria-hidden="true"
       />
 

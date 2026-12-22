@@ -51,7 +51,7 @@ export interface AssetCalibration {
   heightMultiplier: number;
   /** Optional offset from the asset's center to align with the face anchor (in normalized coordinates relative to asset size) */
   anchorOffsetX?: number;
-/** Optional offset from the asset's center to align with the face anchor (in normalized coordinates relative to asset size) */
+  /** Optional offset from the asset's center to align with the face anchor (in normalized coordinates relative to asset size) */
   anchorOffsetY?: number;
 }
 
@@ -79,4 +79,3 @@ export interface HairGeometry {
    */
   isValid: boolean;
 }
-

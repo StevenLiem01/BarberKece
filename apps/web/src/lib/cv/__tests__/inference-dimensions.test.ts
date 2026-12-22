@@ -33,10 +33,22 @@ describe("calculateInferenceDimensions", () => {
   });
 
   it("returns 0x0 for invalid or non-positive dimensions", () => {
-    expect(calculateInferenceDimensions(0, 720)).toEqual({ width: 0, height: 0 });
-    expect(calculateInferenceDimensions(1280, 0)).toEqual({ width: 0, height: 0 });
-    expect(calculateInferenceDimensions(-100, 100)).toEqual({ width: 0, height: 0 });
-    expect(calculateInferenceDimensions(1280, 720, 0)).toEqual({ width: 0, height: 0 });
+    expect(calculateInferenceDimensions(0, 720)).toEqual({
+      width: 0,
+      height: 0,
+    });
+    expect(calculateInferenceDimensions(1280, 0)).toEqual({
+      width: 0,
+      height: 0,
+    });
+    expect(calculateInferenceDimensions(-100, 100)).toEqual({
+      width: 0,
+      height: 0,
+    });
+    expect(calculateInferenceDimensions(1280, 720, 0)).toEqual({
+      width: 0,
+      height: 0,
+    });
   });
 
   it("allows custom target width while preserving aspect ratio", () => {

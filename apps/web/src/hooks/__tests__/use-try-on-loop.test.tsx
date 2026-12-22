@@ -52,8 +52,6 @@ vi.stubGlobal("performance", {
   now: () => currentTime,
 });
 
-
-
 const mockGetContext = vi.fn().mockReturnValue({
   clearRect: vi.fn(),
   save: vi.fn(),
@@ -68,9 +66,12 @@ const mockGetContext = vi.fn().mockReturnValue({
 HTMLCanvasElement.prototype.getContext = mockGetContext as any;
 
 const originalCreateElement = document.createElement.bind(document);
-document.createElement = function(tagName: string, options?: ElementCreationOptions) {
+document.createElement = function (
+  tagName: string,
+  options?: ElementCreationOptions,
+) {
   const el = originalCreateElement(tagName, options);
-  if (tagName.toLowerCase() === 'canvas') {
+  if (tagName.toLowerCase() === "canvas") {
     (el as any).getContext = mockGetContext;
   }
   return el;
@@ -85,9 +86,9 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
   let segmenter: MediaPipeHairSegmenter;
   let controller: TryOnController;
 
-let rafCallbacks: FrameRequestCallback[] = [];
-let nextRafId = 0;
-let rafIdToCallback = new Map<number, FrameRequestCallback>();
+  let rafCallbacks: FrameRequestCallback[] = [];
+  let nextRafId = 0;
+  let rafIdToCallback = new Map<number, FrameRequestCallback>();
 
   beforeEach(() => {
     currentTime = initialTime;
@@ -141,7 +142,9 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
     calibration = { widthMultiplier: 1, heightMultiplier: 1 };
 
     tracker = {
-      detectForVideo: vi.fn().mockReturnValue({ landmarks: [{ x: 0, y: 0, z: 0 }] }),
+      detectForVideo: vi
+        .fn()
+        .mockReturnValue({ landmarks: [{ x: 0, y: 0, z: 0 }] }),
     } as unknown as MediaPipeFaceTracker;
 
     segmenter = {
@@ -169,20 +172,20 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
   it("unavailable segmenter -> no segmentation inference", () => {
     controller.getSegmenter = vi.fn().mockReturnValue(null);
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     act(() => {
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     expect(segmenter.segmentForVideo).not.toHaveBeenCalled();
@@ -191,13 +194,13 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
 
   it("interval not due -> no inference", () => {
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     // First frame happens
@@ -205,7 +208,7 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(1);
@@ -215,7 +218,7 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(1); // Still 1
@@ -223,13 +226,13 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
 
   it("due -> exactly one inference", () => {
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     // First frame happens
@@ -237,7 +240,7 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
     expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(1);
 
@@ -246,9 +249,9 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 500;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
-    
+
     // Now it should run exactly once more
     expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(2);
   });
@@ -256,26 +259,34 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
   it("successful snapshot replacement, sourceTimestampMs equals RAF timestamp, completedAtMs recorded after", () => {
     // We want to test that snapshot updates correctly
     let captureSnapshot: HairGeometrySnapshot | null = null;
-    
+
     // Because snapshot is hidden in a ref, we mock the segmentForVideo to check what time it gets
     const mockGeometry = {
-      centroidX: 0.5, centroidY: 0.5, topY: 0.1, bottomY: 0.9, leftX: 0.1, rightX: 0.9, isValid: true
+      centroidX: 0.5,
+      centroidY: 0.5,
+      topY: 0.1,
+      bottomY: 0.9,
+      leftX: 0.1,
+      rightX: 0.9,
+      isValid: true,
     };
-    
-    (segmenter.segmentForVideo as any).mockImplementation((v: any, ts: number) => {
-      // simulate delay
-      currentTime += 50; 
-      return mockGeometry;
-    });
+
+    (segmenter.segmentForVideo as any).mockImplementation(
+      (v: any, ts: number) => {
+        // simulate delay
+        currentTime += 50;
+        return mockGeometry;
+      },
+    );
 
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     const rafTimestamp = currentTime + 16;
@@ -284,23 +295,26 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     // The timestamp passed to segmentForVideo is the RAF timestamp
-    expect(segmenter.segmentForVideo).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), rafTimestamp);
+    expect(segmenter.segmentForVideo).toHaveBeenCalledWith(
+      expect.any(HTMLCanvasElement),
+      rafTimestamp,
+    );
     // completedAtMs should be rafTimestamp + 50
   });
 
   it("long delay does not cause catch-up burst", () => {
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     // First frame
@@ -308,7 +322,7 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
     expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(1);
 
@@ -317,7 +331,7 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
       currentTime += 2000;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     // In the next frame, it should only run ONCE, not 4 times to "catch up"
@@ -330,31 +344,31 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
     });
 
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     act(() => {
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     // Segmenter threw, but tracker should still have run
     expect(tracker.detectForVideo).toHaveBeenCalledTimes(1);
-    
+
     // Cooldown is updated, so next frame won't retry immediately
     act(() => {
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
     // Segmenter should NOT have been called a second time
     expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(1);
@@ -362,20 +376,20 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
 
   it("receives 256x256 inference canvas with correct aspect ratio padding", () => {
     renderHelper({
-        videoRef,
-        canvasRef,
-        controller,
-        tracker,
-        isActive: true,
-        dummyAsset,
-        calibration,
+      videoRef,
+      canvasRef,
+      controller,
+      tracker,
+      isActive: true,
+      dummyAsset,
+      calibration,
     });
 
     act(() => {
       currentTime += 16;
       const cbs = [...rafCallbacks];
       rafCallbacks = [];
-      cbs.forEach(cb => cb(currentTime));
+      cbs.forEach((cb) => cb(currentTime));
     });
 
     const calls = (segmenter.segmentForVideo as any).mock.calls;
@@ -389,14 +403,20 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
     // Check that context drawImage was called (letterboxing)
     const ctx = passedCanvas.getContext("2d");
     expect(ctx?.fillRect).toHaveBeenCalledWith(0, 0, 256, 256); // black background
-    
+
     // Video is 1280x720. 256/1280 = 0.2. 256/720 = 0.355.
     // scale = min(0.2, 0.355) = 0.2
     // dW = 1280 * 0.2 = 256
     // dH = 720 * 0.2 = 144
     // dx = 0
     // dy = (256 - 144) / 2 = 56
-    expect(ctx?.drawImage).toHaveBeenCalledWith(videoRef.current, 0, 56, 256, 144);
+    expect(ctx?.drawImage).toHaveBeenCalledWith(
+      videoRef.current,
+      0,
+      56,
+      256,
+      144,
+    );
   });
 
   it("stores successful segmentation when geometry.isValid is false without treating it as exception or interrupting face path", () => {
@@ -912,4 +932,3 @@ let rafIdToCallback = new Map<number, FrameRequestCallback>();
     });
   });
 });
-

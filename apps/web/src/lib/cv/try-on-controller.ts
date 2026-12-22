@@ -228,7 +228,10 @@ export class TryOnController {
         }
         newSegmenter = null;
       }
-      console.warn("Hair segmenter initialization failed, degrading to face-only", segmenterErr);
+      console.warn(
+        "Hair segmenter initialization failed, degrading to face-only",
+        segmenterErr,
+      );
     }
 
     // Sequence check after segmenter initialization

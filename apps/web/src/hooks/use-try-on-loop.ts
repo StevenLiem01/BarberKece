@@ -43,10 +43,7 @@ const HAIR_SEGMENTATION_INFERENCE_WIDTH = 256;
 const HAIR_SEGMENTATION_INFERENCE_HEIGHT = 256;
 
 export type HairSegmentationRuntimeStatus =
-  | "unavailable"
-  | "healthy"
-  | "degraded"
-  | "disabled";
+  "unavailable" | "healthy" | "degraded" | "disabled";
 
 export interface HairSegmentationRuntimeHealth {
   status: HairSegmentationRuntimeStatus;
@@ -268,13 +265,7 @@ export function useTryOnLoop({
         let actualInferenceHeight = video.videoHeight;
 
         if (infCtx && infCanvas.width > 0 && infCanvas.height > 0) {
-          infCtx.drawImage(
-            video,
-            0,
-            0,
-            infCanvas.width,
-            infCanvas.height,
-          );
+          infCtx.drawImage(video, 0, 0, infCanvas.width, infCanvas.height);
           inferenceSource = infCanvas;
           actualInferenceWidth = infCanvas.width;
           actualInferenceHeight = infCanvas.height;
@@ -402,7 +393,12 @@ export function useTryOnLoop({
         if (hasFace && landmarks) {
           // 3. pose estimation + One Euro smoothing + transform solving
           const t0_pose = performance.now();
-          const rawPose = extractPose(landmarks, MEDIA_PIPE_LANDMARK_MAP, cw, ch);
+          const rawPose = extractPose(
+            landmarks,
+            MEDIA_PIPE_LANDMARK_MAP,
+            cw,
+            ch,
+          );
 
           if (rawPose) {
             // Since we mirrored the video drawing, we need to apply mirroring to the pose anchor

@@ -53,7 +53,9 @@ export function SegmentationPOC() {
   useEffect(() => {
     return () => {
       if (segmenter) {
-        try { segmenter.close(); } catch (e) {}
+        try {
+          segmenter.close();
+        } catch (e) {}
       }
     };
   }, [segmenter]);
@@ -91,17 +93,19 @@ export function SegmentationPOC() {
       setMetrics((m) => ({ ...m, status: "requesting camera..." }));
       const controller = new CameraController({
         onStreamChange: setStream,
-        onError: (err) => setError(err ? `[Camera] ${err.name}: ${err.message}` : null),
+        onError: (err) =>
+          setError(err ? `[Camera] ${err.name}: ${err.message}` : null),
       });
       cameraControllerRef.current = controller;
-      
+
       const newStream = await controller.start("user");
       if (!newStream) {
         throw new Error("Failed to acquire stream from CameraController");
       }
       setMetrics((m) => ({ ...m, status: "running" }));
     } catch (err) {
-      const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+      const msg =
+        err instanceof Error ? `${err.name}: ${err.message}` : String(err);
       setError(`[Init Failure] ${msg}`);
       setMetrics((m) => ({ ...m, status: "error" }));
     } finally {
@@ -122,14 +126,15 @@ export function SegmentationPOC() {
   };
 
   useEffect(() => {
-    if (!stream || !segmenter || !videoRef.current || !canvasRef.current) return;
+    if (!stream || !segmenter || !videoRef.current || !canvasRef.current)
+      return;
 
     if (!inferenceCanvasRef.current) {
       inferenceCanvasRef.current = document.createElement("canvas");
     }
     const infCanvas = inferenceCanvasRef.current;
     const infCtx = infCanvas.getContext("2d", { willReadFrequently: true });
-    
+
     const video = videoRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
@@ -145,11 +150,14 @@ export function SegmentationPOC() {
       if (video.readyState < 2 || video.videoWidth === 0) return;
 
       const targetRes = EXPERIMENTAL_RESOLUTIONS[resolutionIndex];
-      if (infCanvas.width !== targetRes.width) infCanvas.width = targetRes.width;
-      if (infCanvas.height !== targetRes.height) infCanvas.height = targetRes.height;
+      if (infCanvas.width !== targetRes.width)
+        infCanvas.width = targetRes.width;
+      if (infCanvas.height !== targetRes.height)
+        infCanvas.height = targetRes.height;
 
       if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
-      if (canvas.height !== video.videoHeight) canvas.height = video.videoHeight;
+      if (canvas.height !== video.videoHeight)
+        canvas.height = video.videoHeight;
 
       // 1. Draw mirrored video to visible canvas
       ctx.save();
@@ -162,44 +170,50 @@ export function SegmentationPOC() {
       infCtx.drawImage(video, 0, 0, targetRes.width, targetRes.height);
 
       const t0 = performance.now();
-      
+
       // Perform synchronous inference on the main thread
       let result;
       let maskData: Uint8Array | Float32Array | null = null;
       let width = 0;
       let height = 0;
       const masksToClose: any[] = [];
-      
+
       try {
         try {
-          // Use performance.now() to ensure strictly monotonic timestamps 
+          // Use performance.now() to ensure strictly monotonic timestamps
           // even if RAF timestamps have tiny rounding glitches across effect recreations
           const inferenceTimestamp = performance.now();
           result = segmenter.segmentForVideo(infCanvas, inferenceTimestamp);
-          
+
           // Handle different API versions of ImageSegmenterResult
           if (result) {
-             if ("categoryMask" in result && result.categoryMask) {
-                masksToClose.push(result.categoryMask);
-             }
-             if ("categoryMasks" in result && Array.isArray(result.categoryMasks)) {
-                masksToClose.push(...result.categoryMasks);
-             }
-             if ("confidenceMasks" in result && Array.isArray(result.confidenceMasks)) {
-                masksToClose.push(...result.confidenceMasks);
-             }
+            if ("categoryMask" in result && result.categoryMask) {
+              masksToClose.push(result.categoryMask);
+            }
+            if (
+              "categoryMasks" in result &&
+              Array.isArray(result.categoryMasks)
+            ) {
+              masksToClose.push(...result.categoryMasks);
+            }
+            if (
+              "confidenceMasks" in result &&
+              Array.isArray(result.confidenceMasks)
+            ) {
+              masksToClose.push(...result.confidenceMasks);
+            }
           }
-          
+
           const maskObj = masksToClose.length > 0 ? masksToClose[0] : null;
-          
+
           if (maskObj) {
-             if (typeof maskObj.getAsUint8Array === "function") {
-               maskData = maskObj.getAsUint8Array();
-             } else if (typeof maskObj.getAsFloat32Array === "function") {
-               maskData = maskObj.getAsFloat32Array();
-             }
-             width = maskObj.width;
-             height = maskObj.height;
+            if (typeof maskObj.getAsUint8Array === "function") {
+              maskData = maskObj.getAsUint8Array();
+            } else if (typeof maskObj.getAsFloat32Array === "function") {
+              maskData = maskObj.getAsFloat32Array();
+            }
+            width = maskObj.width;
+            height = maskObj.height;
           }
         } catch (err) {
           console.error("Segmentation error", err);
@@ -207,23 +221,26 @@ export function SegmentationPOC() {
 
         const t1 = performance.now();
         const inferenceMs = t1 - t0;
-        const cadenceMs = lastInferenceTime.current ? t1 - lastInferenceTime.current : 0;
+        const cadenceMs = lastInferenceTime.current
+          ? t1 - lastInferenceTime.current
+          : 0;
         lastInferenceTime.current = t1;
 
         // 3. Draw mask visualization if available
         if (maskData && width > 0 && height > 0) {
           const imgData = new ImageData(width, height);
-          
+
           // Hair segmenter typically outputs Hair=1, Background=0. Or if confidence mask, > 0.5
           for (let i = 0; i < maskData.length; i++) {
             const val = maskData[i];
-            const isHair = maskData instanceof Float32Array ? val > 0.5 : val > 0;
-            
+            const isHair =
+              maskData instanceof Float32Array ? val > 0.5 : val > 0;
+
             if (isHair) {
-               imgData.data[i*4] = 0;
-               imgData.data[i*4 + 1] = 255;
-               imgData.data[i*4 + 2] = 0;
-               imgData.data[i*4 + 3] = 128; // semi-transparent green
+              imgData.data[i * 4] = 0;
+              imgData.data[i * 4 + 1] = 255;
+              imgData.data[i * 4 + 2] = 0;
+              imgData.data[i * 4 + 3] = 128; // semi-transparent green
             }
           }
 
@@ -250,7 +267,9 @@ export function SegmentationPOC() {
       } finally {
         for (const mask of masksToClose) {
           if (mask && typeof mask.close === "function") {
-            try { mask.close(); } catch (e) {}
+            try {
+              mask.close();
+            } catch (e) {}
           }
         }
       }
@@ -268,8 +287,12 @@ export function SegmentationPOC() {
 
   return (
     <div className="flex flex-col items-center gap-4">
-      {error && <div className="text-red-500 font-bold bg-red-100 p-4 rounded-xl">{error}</div>}
-      
+      {error && (
+        <div className="text-red-500 font-bold bg-red-100 p-4 rounded-xl">
+          {error}
+        </div>
+      )}
+
       <div className="flex gap-2">
         {!stream ? (
           <button
@@ -290,7 +313,9 @@ export function SegmentationPOC() {
       </div>
 
       <div className="flex gap-2 items-center flex-wrap justify-center">
-        <span className="font-bold text-sm text-bk-ink/70">Resolution (Experimental):</span>
+        <span className="font-bold text-sm text-bk-ink/70">
+          Resolution (Experimental):
+        </span>
         {EXPERIMENTAL_RESOLUTIONS.map((res, i) => (
           <button
             key={i}
@@ -302,31 +327,32 @@ export function SegmentationPOC() {
         ))}
       </div>
 
-      <div 
+      <div
         ref={containerRef}
         className="relative w-full max-w-[400px] aspect-[3/4] sm:aspect-[9/16] bg-bk-ink rounded-2xl overflow-hidden shadow-2xl"
       >
         <div className="absolute top-2 left-2 z-50 bg-black/70 text-white text-xs p-2 rounded flex flex-col gap-1 font-mono pointer-events-none">
           <div>Status: {metrics.status}</div>
           <div>Load: {metrics.modelLoadMs}ms</div>
-          <div>Resolution: {EXPERIMENTAL_RESOLUTIONS[resolutionIndex].width}x{EXPERIMENTAL_RESOLUTIONS[resolutionIndex].height}</div>
+          <div>
+            Resolution: {EXPERIMENTAL_RESOLUTIONS[resolutionIndex].width}x
+            {EXPERIMENTAL_RESOLUTIONS[resolutionIndex].height}
+          </div>
           <div>Inference: {metrics.inferenceMs}ms</div>
-          <div>Cadence: {metrics.cadenceMs}ms (~{metrics.cadenceMs > 0 ? Math.round(1000/metrics.cadenceMs) : 0}fps)</div>
+          <div>
+            Cadence: {metrics.cadenceMs}ms (~
+            {metrics.cadenceMs > 0 ? Math.round(1000 / metrics.cadenceMs) : 0}
+            fps)
+          </div>
         </div>
 
-        <video
-          ref={videoRef}
-          className="hidden"
-          playsInline
-          autoPlay
-          muted
-        />
+        <video ref={videoRef} className="hidden" playsInline autoPlay muted />
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full object-contain"
         />
       </div>
-      
+
       <div className="max-w-md text-sm text-bk-ink/70">
         <h3 className="font-bold mb-1">Manual Testing Scenarios</h3>
         <ul className="list-disc pl-5 flex flex-col gap-1">

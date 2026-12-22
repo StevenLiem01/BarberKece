@@ -32,7 +32,10 @@ export class PoseSmoother {
   smooth(pose: SmoothedPose, timestamp: number): SmoothedPose {
     const x = this.xFilter.filter(pose.anchor.x, timestamp);
     const y = this.yFilter.filter(pose.anchor.y, timestamp);
-    const eyeDistancePx = this.eyeDistanceFilter.filter(pose.eyeDistancePx, timestamp);
+    const eyeDistancePx = this.eyeDistanceFilter.filter(
+      pose.eyeDistancePx,
+      timestamp,
+    );
 
     // Smooth roll by separating into sine and cosine to handle ±π boundary wraparound
     const rollSin = this.rollSinFilter.filter(Math.sin(pose.roll), timestamp);

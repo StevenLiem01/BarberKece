@@ -20,7 +20,7 @@ const DEFAULT_INVALID_GEOMETRY: HairGeometry = {
 /**
  * Extracts a provider-neutral HairGeometry from a flat typed array of mask data.
  * The function scans the mask efficiently without allocating new arrays.
- * 
+ *
  * @param maskData Flat array containing segmentation mask values.
  * @param width Width of the mask image in pixels.
  * @param height Height of the mask image in pixels.
@@ -31,16 +31,16 @@ export function extractHairGeometry(
   maskData: Uint8Array | Uint8ClampedArray,
   width: number,
   height: number,
-  options?: ExtractHairGeometryOptions
+  options?: ExtractHairGeometryOptions,
 ): HairGeometry {
   const targetVal = options?.hairCategoryValue ?? 1;
   const minPixels = options?.minValidPixels ?? 10;
 
   if (
-    !maskData || 
-    !Number.isInteger(width) || 
-    !Number.isInteger(height) || 
-    width <= 0 || 
+    !maskData ||
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width <= 0 ||
     height <= 0
   ) {
     return { ...DEFAULT_INVALID_GEOMETRY };
@@ -81,8 +81,8 @@ export function extractHairGeometry(
 
   return {
     // Normalization preserves the center of the bounding pixels
-    centroidX: (sumX / count) / width,
-    centroidY: (sumY / count) / height,
+    centroidX: sumX / count / width,
+    centroidY: sumY / count / height,
     // min is inclusive (top/left edge), max is inclusive (+1 for geometric outer bound)
     topY: minY / height,
     bottomY: (maxY + 1) / height,

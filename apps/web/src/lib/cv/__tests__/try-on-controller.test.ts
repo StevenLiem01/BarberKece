@@ -142,7 +142,7 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
 
     expect(mockTracker.initialize).toHaveBeenCalledTimes(1);
     expect(mockSegmenter.initialize).toHaveBeenCalledTimes(1);
-    
+
     // Ensure both are retained
     expect(controller.getTracker()).toBe(mockTracker);
     expect(controller.getSegmenter()).toBe(mockSegmenter);
@@ -153,8 +153,10 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
     const mockStream = createMockStream();
     const mockTracker = createMockTracker();
     const mockSegmenter = createMockSegmenter();
-    
-    vi.mocked(mockSegmenter.initialize).mockRejectedValue(new Error("Segmenter failure"));
+
+    vi.mocked(mockSegmenter.initialize).mockRejectedValue(
+      new Error("Segmenter failure"),
+    );
 
     const mockCameraController = {
       start: vi.fn().mockResolvedValue(mockStream),
@@ -176,7 +178,7 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
     // Segmenter failed, gracefully discarded and closed
     expect(controller.getSegmenter()).toBeNull();
     expect(mockSegmenter.close).toHaveBeenCalledTimes(1);
-    
+
     // App still runs in face-only mode
     expect(controller.getPrimaryState()).toBe("running");
     expect(controller.isRunning()).toBe(true);
@@ -266,10 +268,10 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
 
     expect(mockTracker.initialize).toHaveBeenCalledTimes(1);
     expect(mockSegmenter.initialize).toHaveBeenCalledTimes(1);
-    
+
     expect(mockTracker.close).toHaveBeenCalledTimes(1);
     expect(mockSegmenter.close).toHaveBeenCalledTimes(1);
-    
+
     expect(controller.getTracker()).toBeNull();
     expect(controller.getSegmenter()).toBeNull();
     expect(controller.getPrimaryState()).toBe("error");
@@ -711,7 +713,7 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
       const startPromise = controller.start();
       // Wait for tracker initialization to resolve
       await Promise.resolve();
-      
+
       expect(controller.getPrimaryState()).toBe("initializing");
       // Tracker is initialized and assigned
       expect(controller.getTracker()).toBe(mockTracker);
@@ -742,11 +744,15 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
 
       const mockTracker1 = createMockTracker();
       const mockSegmenter1 = createMockSegmenter();
-      vi.mocked(mockSegmenter1.initialize).mockReturnValue(segmenter1Deferred.promise);
+      vi.mocked(mockSegmenter1.initialize).mockReturnValue(
+        segmenter1Deferred.promise,
+      );
 
       const mockTracker2 = createMockTracker();
       const mockSegmenter2 = createMockSegmenter();
-      vi.mocked(mockSegmenter2.initialize).mockReturnValue(segmenter2Deferred.promise);
+      vi.mocked(mockSegmenter2.initialize).mockReturnValue(
+        segmenter2Deferred.promise,
+      );
 
       let trackerCount = 0;
       const trackerFactory = () => {
@@ -810,7 +816,7 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
 
     it("camera-phase stale regression: stale A does not destroy B's resources", async () => {
       const camera1Deferred = createDeferred<MediaStream | null>();
-      
+
       const mockTracker1 = createMockTracker();
       const mockSegmenter1 = createMockSegmenter();
 
@@ -874,11 +880,10 @@ describe("TryOnController - Interactive Lifecycle & State Transitions", () => {
       // Invariant: Stale A does not touch B's resources
       expect(mockTracker2.close).not.toHaveBeenCalled();
       expect(mockSegmenter2.close).not.toHaveBeenCalled();
-      
+
       expect(controller.getPrimaryState()).toBe("running");
       expect(controller.getTracker()).toBe(mockTracker2);
       expect(controller.getSegmenter()).toBe(mockSegmenter2);
     });
   });
 });
-

@@ -13,7 +13,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 // Mock dependencies that would require browser APIs
 vi.mock("../../lib/cv/camera-controller", () => {
   return {
-    CameraController: vi.fn().mockImplementation(function() {
+    CameraController: vi.fn().mockImplementation(function () {
       return {
         start: vi.fn().mockResolvedValue({}),
         stop: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("../../lib/cv/camera-controller", () => {
 
 vi.mock("../../lib/cv/mediapipe-tracker", () => {
   return {
-    MediaPipeFaceTracker: vi.fn().mockImplementation(function() {
+    MediaPipeFaceTracker: vi.fn().mockImplementation(function () {
       return {
         initialize: vi.fn().mockResolvedValue(undefined),
         close: vi.fn(),
@@ -36,7 +36,7 @@ vi.mock("../../lib/cv/mediapipe-tracker", () => {
 
 vi.mock("../../lib/cv/mediapipe-hair-segmenter", () => {
   return {
-    MediaPipeHairSegmenter: vi.fn().mockImplementation(function() {
+    MediaPipeHairSegmenter: vi.fn().mockImplementation(function () {
       return {
         initialize: vi.fn().mockResolvedValue(undefined),
         close: vi.fn(),
@@ -124,9 +124,8 @@ describe("useTryOnState - Lifecycle and Ownership", () => {
     expect(disposeSpy).not.toHaveBeenCalled();
 
     // We can still use it
-    const isDisposed = (
-      customController as unknown as { isDisposed: boolean }
-    ).isDisposed;
+    const isDisposed = (customController as unknown as { isDisposed: boolean })
+      .isDisposed;
     expect(isDisposed).toBe(false);
   });
 });
