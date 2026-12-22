@@ -173,3 +173,25 @@ export function inverseLetterboxHairGeometry(
     isValid: true,
   };
 }
+
+/**
+ * Mirrors normalized HairGeometry horizontally (x -> 1 - x) to align unmirrored
+ * source-video geometry with a horizontally mirrored user-facing camera canvas.
+ */
+export function mirrorHairGeometryHorizontal(
+  geometry: HairGeometry,
+): HairGeometry {
+  if (!geometry.isValid) {
+    return { ...DEFAULT_INVALID_GEOMETRY };
+  }
+
+  return {
+    centroidX: clampUnit(1 - geometry.centroidX),
+    centroidY: clampUnit(geometry.centroidY),
+    topY: clampUnit(geometry.topY),
+    bottomY: clampUnit(geometry.bottomY),
+    leftX: clampUnit(1 - geometry.rightX),
+    rightX: clampUnit(1 - geometry.leftX),
+    isValid: true,
+  };
+}

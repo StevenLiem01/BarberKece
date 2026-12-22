@@ -3,7 +3,9 @@ import { MediaPipeFaceTracker } from "../lib/cv/mediapipe-tracker";
 import {
   extractPose,
   solveTransform,
+  adaptTransformWithHairGeometry,
   inverseLetterboxHairGeometry,
+  mirrorHairGeometryHorizontal,
   AssetCalibration,
   HairGeometry,
 } from "@barberkece/core/try-on";
@@ -536,7 +538,27 @@ export function useTryOnLoop({
             // Apply 1 Euro Filter
             const pose = smoother.current.smooth(rawPose, performance.now());
 
-            const transform = solveTransform(pose, calibration, cw, ch);
+            const baseTransform = solveTransform(pose, calibration, cw, ch);
+            let transform = baseTransform;
+            if (baseTransform) {
+              const evaluated = evaluateHairGeometrySnapshot(
+                latestSnapshot.current,
+                segmentationHealth.current,
+                sessionIdRef.current,
+                performance.now(),
+              );
+              if (evaluated.isUsable && evaluated.sourceGeometry) {
+                const mirroredHair = mirrorHairGeometryHorizontal(
+                  evaluated.sourceGeometry,
+                );
+                transform = adaptTransformWithHairGeometry(
+                  baseTransform,
+                  mirroredHair,
+                  cw,
+                  ch,
+                );
+              }
+            }
             const t1_pose = performance.now();
             const poseMs = t1_pose - t0_pose;
 

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   extractHairGeometry,
   inverseLetterboxHairGeometry,
+  mirrorHairGeometryHorizontal,
 } from "../hair-geometry.js";
 
 describe("extractHairGeometry", () => {
@@ -324,5 +325,41 @@ describe("inverseLetterboxHairGeometry", () => {
         canvasHeight: 256,
       }).isValid,
     ).toBe(false);
+  });
+});
+
+describe("mirrorHairGeometryHorizontal", () => {
+  it("mirrors X bounds and centroid horizontally while preserving Y coordinates", () => {
+    const mirrored = mirrorHairGeometryHorizontal({
+      centroidX: 0.3,
+      centroidY: 0.25,
+      leftX: 0.2,
+      rightX: 0.5,
+      topY: 0.1,
+      bottomY: 0.4,
+      isValid: true,
+    });
+
+    expect(mirrored.isValid).toBe(true);
+    expect(mirrored.centroidX).toBeCloseTo(0.7, 6);
+    expect(mirrored.leftX).toBeCloseTo(0.5, 6);
+    expect(mirrored.rightX).toBeCloseTo(0.8, 6);
+    expect(mirrored.centroidY).toBeCloseTo(0.25, 6);
+    expect(mirrored.topY).toBeCloseTo(0.1, 6);
+    expect(mirrored.bottomY).toBeCloseTo(0.4, 6);
+  });
+
+  it("returns invalid geometry when input is invalid", () => {
+    const mirrored = mirrorHairGeometryHorizontal({
+      centroidX: 0.3,
+      centroidY: 0.25,
+      leftX: 0.2,
+      rightX: 0.5,
+      topY: 0.1,
+      bottomY: 0.4,
+      isValid: false,
+    });
+
+    expect(mirrored.isValid).toBe(false);
   });
 });

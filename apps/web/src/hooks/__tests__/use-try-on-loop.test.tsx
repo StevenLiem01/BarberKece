@@ -1066,4 +1066,114 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       expect(paddingOnlyRes.reason).toBe("invalid-geometry");
     });
   });
+
+  describe("Stage 2B-4B: Adaptive Fitting Renderer Integration & Landmark-Only Fallback", () => {
+    function createValidLandmarks() {
+      const landmarks = Array.from({ length: 400 }, () => ({
+        x: 0.5,
+        y: 0.5,
+        z: 0,
+      }));
+      // leftEye = 159, rightEye = 386 -> 10% of 1280px = 128px eye distance
+      landmarks[159] = { x: 0.45, y: 0.5, z: 0 };
+      landmarks[386] = { x: 0.55, y: 0.5, z: 0 };
+      return landmarks;
+    }
+
+    function tickFrame(advanceMs: number) {
+      act(() => {
+        currentTime += advanceMs;
+        const cbs = [...rafCallbacks];
+        rafCallbacks = [];
+        cbs.forEach((cb) => cb(currentTime));
+      });
+    }
+
+    it("applies bounded adaptive fitting to rendered dummyAsset when fresh valid segmentation is available, and falls back to exact landmark-only transform when unavailable or disabled", () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const landmarks = createValidLandmarks();
+      vi.mocked(tracker.detectForVideo).mockReturnValue({
+        landmarks,
+      });
+
+      const overlayDrawCalls: Array<[number, number]> = [];
+      const canvasCtx = canvasRef.current.getContext("2d")!;
+      vi.mocked(canvasCtx.drawImage).mockImplementation(
+        (...args: unknown[]) => {
+          if (args[0] === dummyAsset) {
+            overlayDrawCalls.push([args[3] as number, args[4] as number]);
+          }
+        },
+      );
+
+      // 1. Landmark-only baseline (segmenter unavailable)
+      vi.mocked(controller.getSegmenter).mockReturnValue(null);
+      const { unmount: unmountBaseline } = renderHelper({
+        videoRef,
+        canvasRef,
+        controller,
+        tracker,
+        isActive: true,
+        dummyAsset,
+        calibration: { widthMultiplier: 2.0, heightMultiplier: 2.0 },
+      });
+
+      tickFrame(16);
+      expect(overlayDrawCalls.length).toBe(1);
+      const [baselineWidth, baselineHeight] = overlayDrawCalls[0];
+      // eyeDistancePx = 128px * 2.0 = 256px
+      expect(baselineWidth).toBeCloseTo(256, 3);
+      expect(baselineHeight).toBeCloseTo(256, 3);
+      unmountBaseline();
+
+      // 2. Adaptive fitting active (segmenter returns wider valid hair region: 0.25 of 1280px = 320px)
+      overlayDrawCalls.length = 0;
+      vi.mocked(controller.getSegmenter).mockReturnValue(segmenter);
+      vi.mocked(segmenter.segmentForVideo).mockReturnValue({
+        centroidX: 0.5,
+        centroidY: 0.4,
+        leftX: 0.375,
+        rightX: 0.625, // 0.25 * 1280 = 320px (> 256px baseline)
+        topY: 70 / 256,
+        bottomY: 160 / 256,
+        isValid: true,
+      });
+
+      const { unmount: unmountAdaptive } = renderHelper({
+        videoRef,
+        canvasRef,
+        controller,
+        tracker,
+        isActive: true,
+        dummyAsset,
+        calibration: { widthMultiplier: 2.0, heightMultiplier: 2.0 },
+      });
+
+      tickFrame(16);
+      expect(overlayDrawCalls.length).toBe(1);
+      const [adaptedWidth, adaptedHeight] = overlayDrawCalls[0];
+      expect(adaptedWidth).toBeGreaterThan(baselineWidth);
+      // Aspect ratio preserved (1:1)
+      expect(adaptedWidth).toBeCloseTo(adaptedHeight, 5);
+
+      // 3. After 3 consecutive segmentation exceptions (disabled), renderer cleanly falls back to exact landmark-only transform
+      vi.mocked(segmenter.segmentForVideo).mockImplementation(() => {
+        throw new Error("Simulated failure");
+      });
+      tickFrame(500); // failure 1
+      tickFrame(500); // failure 2
+      tickFrame(500); // failure 3 -> disabled
+
+      const [fallbackWidth, fallbackHeight] =
+        overlayDrawCalls[overlayDrawCalls.length - 1];
+      expect(fallbackWidth).toBeCloseTo(baselineWidth, 3);
+      expect(fallbackHeight).toBeCloseTo(baselineHeight, 3);
+
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+      unmountAdaptive();
+    });
+  });
 });

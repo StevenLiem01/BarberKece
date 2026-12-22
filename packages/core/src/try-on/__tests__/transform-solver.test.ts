@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { solveTransform } from "../transform-solver.js";
-import { AssetCalibration, Pose } from "../types.js";
+import {
+  solveTransform,
+  adaptTransformWithHairGeometry,
+} from "../transform-solver.js";
+import { AssetCalibration, HairGeometry, Pose } from "../types.js";
 
 describe("TransformSolver", () => {
   const canvasWidth = 1000;
@@ -317,5 +320,145 @@ describe("TransformSolver", () => {
     const transform2 = solveTransform(pose, calibration, 1000, 1000);
 
     expect(transform1).toEqual(transform2);
+  });
+});
+
+describe("adaptTransformWithHairGeometry", () => {
+  const canvasWidth = 1000;
+  const canvasHeight = 1000;
+  const baseTransform = {
+    translationX: 400,
+    translationY: 300,
+    width: 200,
+    height: 300,
+    rotation: 0.15,
+  };
+
+  it("returns baseTransform unchanged when hairGeometry is null, undefined, or invalid (landmark-only fallback)", () => {
+    expect(
+      adaptTransformWithHairGeometry(
+        baseTransform,
+        null,
+        canvasWidth,
+        canvasHeight,
+      ),
+    ).toBe(baseTransform);
+
+    expect(
+      adaptTransformWithHairGeometry(
+        baseTransform,
+        undefined,
+        canvasWidth,
+        canvasHeight,
+      ),
+    ).toBe(baseTransform);
+
+    const invalidHair: HairGeometry = {
+      centroidX: 0.5,
+      centroidY: 0.3,
+      leftX: 0.4,
+      rightX: 0.6,
+      topY: 0.2,
+      bottomY: 0.4,
+      isValid: false,
+    };
+    expect(
+      adaptTransformWithHairGeometry(
+        baseTransform,
+        invalidHair,
+        canvasWidth,
+        canvasHeight,
+      ),
+    ).toBe(baseTransform);
+  });
+
+  it("refines width/height proportionally (preserving aspect ratio) and shifts gently toward valid hair geometry", () => {
+    // Hair width = 240px (1.2x base width 200px), centroidX = 520px (+20px from center 500px), topY = 270px (-30px from baseTopY)
+    const hair: HairGeometry = {
+      centroidX: 0.52,
+      centroidY: 0.35,
+      leftX: 0.4,
+      rightX: 0.64,
+      topY: 0.27,
+      bottomY: 0.45,
+      isValid: true,
+    };
+
+    const adapted = adaptTransformWithHairGeometry(
+      baseTransform,
+      hair,
+      canvasWidth,
+      canvasHeight,
+    );
+
+    // 1.2x scale blended at 0.35 => 1 + (1.2 - 1) * 0.35 = 1.07
+    expect(adapted.width).toBeCloseTo(214, 5);
+    expect(adapted.height).toBeCloseTo(321, 5);
+    // Aspect ratio preserved: 200/300 === adapted.width/adapted.height
+    expect(adapted.width / adapted.height).toBeCloseTo(
+      baseTransform.width / baseTransform.height,
+      6,
+    );
+    // Rotation preserved from landmark pose
+    expect(adapted.rotation).toBe(baseTransform.rotation);
+    // Center shifted right toward 520px (positive shift)
+    const adaptedCenterX = adapted.translationX + adapted.width / 2;
+    expect(adaptedCenterX).toBeGreaterThan(500);
+    expect(adaptedCenterX).toBeLessThan(520);
+  });
+
+  it("clamps extreme outlier hair masks to safe scale and translation bounds", () => {
+    // Huge noisy mask spanning almost the entire frame (900px wide, far off center)
+    const outlierHair: HairGeometry = {
+      centroidX: 0.95,
+      centroidY: 0.05,
+      leftX: 0.05,
+      rightX: 0.95,
+      topY: 0.01,
+      bottomY: 0.9,
+      isValid: true,
+    };
+
+    const adapted = adaptTransformWithHairGeometry(
+      baseTransform,
+      outlierHair,
+      canvasWidth,
+      canvasHeight,
+    );
+
+    // Max scale = 1 + (1.25 - 1) * 0.35 = 1.0875 => max width = 217.5
+    expect(adapted.width).toBeCloseTo(217.5, 5);
+    // Max horizontal shift = 0.15 * 200 * 0.35 = 10.5px from base center 500px
+    const adaptedCenterX = adapted.translationX + adapted.width / 2;
+    expect(adaptedCenterX).toBeCloseTo(510.5, 5);
+    // Max vertical shift = -0.15 * 300 * 0.35 = -15.75px from base center 450px
+    const adaptedCenterY = adapted.translationY + adapted.height / 2;
+    expect(adaptedCenterY).toBeCloseTo(434.25, 5);
+  });
+
+  it("is deterministic for identical inputs", () => {
+    const hair: HairGeometry = {
+      centroidX: 0.48,
+      centroidY: 0.32,
+      leftX: 0.38,
+      rightX: 0.62,
+      topY: 0.28,
+      bottomY: 0.44,
+      isValid: true,
+    };
+
+    const a = adaptTransformWithHairGeometry(
+      baseTransform,
+      hair,
+      canvasWidth,
+      canvasHeight,
+    );
+    const b = adaptTransformWithHairGeometry(
+      baseTransform,
+      hair,
+      canvasWidth,
+      canvasHeight,
+    );
+    expect(a).toEqual(b);
   });
 });
