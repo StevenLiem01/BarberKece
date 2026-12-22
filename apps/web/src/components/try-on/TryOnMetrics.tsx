@@ -1,6 +1,35 @@
 import React from "react";
 import { TryOnMetrics as TryOnMetricsType } from "../../lib/cv/performance-collector";
 
+interface ExtendedMediaTrackCapabilities extends MediaTrackCapabilities {
+  resizeMode?: string[];
+  zoom?: { min?: number; max?: number; step?: number };
+}
+
+interface LayoutSnapshot {
+  vidW: number;
+  vidH: number;
+  cIntW: number;
+  cIntH: number;
+  cRenderW: number;
+  cRenderH: number;
+  contRenderW: number;
+  contRenderH: number;
+  objectFit: string;
+}
+
+const INITIAL_LAYOUT: LayoutSnapshot = {
+  vidW: 0,
+  vidH: 0,
+  cIntW: 0,
+  cIntH: 0,
+  cRenderW: 0,
+  cRenderH: 0,
+  contRenderW: 0,
+  contRenderH: 0,
+  objectFit: "unknown",
+};
+
 interface TryOnMetricsProps {
   metrics: TryOnMetricsType;
   stream?: MediaStream | null;
@@ -19,6 +48,100 @@ export function TryOnMetrics({
   defaultCollapsed = false,
 }: TryOnMetricsProps) {
   const [isCollapsed, setIsCollapsed] = React.useState(defaultCollapsed);
+  const [layout, setLayout] = React.useState<LayoutSnapshot>(INITIAL_LAYOUT);
+
+  React.useEffect(() => {
+    if (isCollapsed) {
+      return;
+    }
+
+    let rafId: number | null = null;
+
+    const measure = () => {
+      rafId = null;
+      const video = videoRef?.current;
+      const canvas = canvasRef?.current;
+      const container = containerRef?.current;
+
+      const canvasRect = canvas?.getBoundingClientRect();
+      const containerRect = container?.getBoundingClientRect();
+
+      let objectFit = "unknown";
+      if (canvas && typeof window !== "undefined") {
+        objectFit = window.getComputedStyle(canvas).objectFit;
+      }
+
+      const next: LayoutSnapshot = {
+        vidW: video?.videoWidth ?? 0,
+        vidH: video?.videoHeight ?? 0,
+        cIntW: canvas?.width ?? 0,
+        cIntH: canvas?.height ?? 0,
+        cRenderW: canvasRect ? Math.round(canvasRect.width * 10) / 10 : 0,
+        cRenderH: canvasRect ? Math.round(canvasRect.height * 10) / 10 : 0,
+        contRenderW: containerRect
+          ? Math.round(containerRect.width * 10) / 10
+          : 0,
+        contRenderH: containerRect
+          ? Math.round(containerRect.height * 10) / 10
+          : 0,
+        objectFit,
+      };
+
+      setLayout((prev) =>
+        prev.vidW === next.vidW &&
+        prev.vidH === next.vidH &&
+        prev.cIntW === next.cIntW &&
+        prev.cIntH === next.cIntH &&
+        prev.cRenderW === next.cRenderW &&
+        prev.cRenderH === next.cRenderH &&
+        prev.contRenderW === next.contRenderW &&
+        prev.contRenderH === next.contRenderH &&
+        prev.objectFit === next.objectFit
+          ? prev
+          : next,
+      );
+    };
+
+    const scheduleMeasure = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(measure);
+    };
+
+    scheduleMeasure();
+
+    const video = videoRef?.current;
+    const canvas = canvasRef?.current;
+    const container = containerRef?.current;
+
+    if (video) {
+      video.addEventListener("loadedmetadata", scheduleMeasure);
+      video.addEventListener("resize", scheduleMeasure);
+    }
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && (canvas || container)) {
+      resizeObserver = new ResizeObserver(scheduleMeasure);
+      if (canvas) resizeObserver.observe(canvas);
+      if (container) resizeObserver.observe(container);
+    } else if (typeof window !== "undefined") {
+      window.addEventListener("resize", scheduleMeasure);
+    }
+
+    return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+      if (video) {
+        video.removeEventListener("loadedmetadata", scheduleMeasure);
+        video.removeEventListener("resize", scheduleMeasure);
+      }
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      } else if (typeof window !== "undefined") {
+        window.removeEventListener("resize", scheduleMeasure);
+      }
+    };
+  }, [isCollapsed, metrics, stream, videoRef, canvasRef, containerRef]);
 
   if (isCollapsed) {
     return (
@@ -40,51 +163,34 @@ export function TryOnMetrics({
   const settings = track?.getSettings() as
     (MediaTrackSettings & { resizeMode?: string; zoom?: number }) | undefined;
 
-  const trackAny = track as any;
   const caps =
-    typeof trackAny?.getCapabilities === "function"
-      ? trackAny.getCapabilities()
+    typeof track?.getCapabilities === "function"
+      ? (track.getCapabilities() as ExtendedMediaTrackCapabilities)
       : undefined;
   const cons =
-    typeof trackAny?.getConstraints === "function"
-      ? trackAny.getConstraints()
+    typeof track?.getConstraints === "function"
+      ? track.getConstraints()
       : undefined;
 
-  const formatRange = (r: any) =>
+  const formatRange = (r?: { min?: number; max?: number }) =>
     r ? `[${r.min ?? "?"}-${r.max ?? "?"}]` : "unsupported";
-  const formatArray = (a: any) =>
+  const formatArray = (a?: readonly string[]) =>
     Array.isArray(a) ? a.join(",") : "unsupported";
-  const formatVal = (v: any) =>
-    v !== undefined ? JSON.stringify(v) : "unsupported";
 
-  const video = videoRef?.current;
-  const canvas = canvasRef?.current;
-  const container = containerRef?.current;
-
-  const vidW = video?.videoWidth ?? 0;
-  const vidH = video?.videoHeight ?? 0;
+  const {
+    vidW,
+    vidH,
+    cIntW,
+    cIntH,
+    cRenderW,
+    cRenderH,
+    contRenderW,
+    contRenderH,
+    objectFit,
+  } = layout;
 
   const infW = p?.videoWidth ?? 0;
   const infH = p?.videoHeight ?? 0;
-
-  const cIntW = canvas?.width ?? 0;
-  const cIntH = canvas?.height ?? 0;
-
-  const canvasRect = canvas?.getBoundingClientRect();
-  const containerRect = container?.getBoundingClientRect();
-  const cRenderW = canvasRect ? Math.round(canvasRect.width * 10) / 10 : 0;
-  const cRenderH = canvasRect ? Math.round(canvasRect.height * 10) / 10 : 0;
-  const contRenderW = containerRect
-    ? Math.round(containerRect.width * 10) / 10
-    : 0;
-  const contRenderH = containerRect
-    ? Math.round(containerRect.height * 10) / 10
-    : 0;
-
-  let objectFit = "unknown";
-  if (canvas && typeof window !== "undefined") {
-    objectFit = window.getComputedStyle(canvas).objectFit;
-  }
 
   const sourceType =
     infW > 0 && vidW > 0 && (infW !== vidW || infH !== vidH)

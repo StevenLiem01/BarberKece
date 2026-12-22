@@ -6,7 +6,6 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import {
   useTryOnLoop,
-  HairGeometrySnapshot,
   HAIR_SEGMENTATION_MAX_CONSECUTIVE_FAILURES,
 } from "../use-try-on-loop";
 import { TryOnController } from "../../lib/cv/try-on-controller";
@@ -21,12 +20,14 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const initialTime = 10000;
 let currentTime = initialTime;
 
-function TestComponent({ props }: { props: any }) {
+type UseTryOnLoopTestProps = Parameters<typeof useTryOnLoop>[0];
+
+function TestComponent({ props }: { props: UseTryOnLoopTestProps }) {
   useTryOnLoop(props);
   return null;
 }
 
-function renderHelper(props: any) {
+function renderHelper(props: UseTryOnLoopTestProps) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -34,7 +35,7 @@ function renderHelper(props: any) {
     root.render(<TestComponent props={props} />);
   });
   return {
-    rerender: (nextProps: any) => {
+    rerender: (nextProps: UseTryOnLoopTestProps) => {
       act(() => {
         root.render(<TestComponent props={nextProps} />);
       });
@@ -63,7 +64,8 @@ const mockGetContext = vi.fn().mockReturnValue({
   fillStyle: "",
   fillRect: vi.fn(),
 });
-HTMLCanvasElement.prototype.getContext = mockGetContext as any;
+HTMLCanvasElement.prototype.getContext =
+  mockGetContext as unknown as typeof HTMLCanvasElement.prototype.getContext;
 
 const originalCreateElement = document.createElement.bind(document);
 document.createElement = function (
@@ -72,7 +74,8 @@ document.createElement = function (
 ) {
   const el = originalCreateElement(tagName, options);
   if (tagName.toLowerCase() === "canvas") {
-    (el as any).getContext = mockGetContext;
+    (el as HTMLCanvasElement).getContext =
+      mockGetContext as unknown as typeof HTMLCanvasElement.prototype.getContext;
   }
   return el;
 };
@@ -257,9 +260,6 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
   });
 
   it("successful snapshot replacement, sourceTimestampMs equals RAF timestamp, completedAtMs recorded after", () => {
-    // We want to test that snapshot updates correctly
-    let captureSnapshot: HairGeometrySnapshot | null = null;
-
     // Because snapshot is hidden in a ref, we mock the segmentForVideo to check what time it gets
     const mockGeometry = {
       centroidX: 0.5,
@@ -271,13 +271,11 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       isValid: true,
     };
 
-    (segmenter.segmentForVideo as any).mockImplementation(
-      (v: any, ts: number) => {
-        // simulate delay
-        currentTime += 50;
-        return mockGeometry;
-      },
-    );
+    vi.mocked(segmenter.segmentForVideo).mockImplementation(() => {
+      // simulate delay
+      currentTime += 50;
+      return mockGeometry;
+    });
 
     renderHelper({
       videoRef,
@@ -339,7 +337,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
   });
 
   it("segmentation exception does not terminate face path and does not create fake invalid geometry", () => {
-    (segmenter.segmentForVideo as any).mockImplementationOnce(() => {
+    vi.mocked(segmenter.segmentForVideo).mockImplementationOnce(() => {
       throw new Error("Simulated failure");
     });
 
@@ -392,7 +390,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       cbs.forEach((cb) => cb(currentTime));
     });
 
-    const calls = (segmenter.segmentForVideo as any).mock.calls;
+    const calls = vi.mocked(segmenter.segmentForVideo).mock.calls;
     expect(calls.length).toBe(1);
     const passedCanvas = calls[0][0] as HTMLCanvasElement;
 
@@ -432,7 +430,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       isValid: false,
     };
 
-    (segmenter.segmentForVideo as any).mockReturnValue(emptyHairGeometry);
+    vi.mocked(segmenter.segmentForVideo).mockReturnValue(emptyHairGeometry);
 
     renderHelper({
       videoRef,
@@ -492,7 +490,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      (segmenter.segmentForVideo as any).mockImplementation(() => {
+      vi.mocked(segmenter.segmentForVideo).mockImplementation(() => {
         throw new Error("Simulated WASM failure");
       });
 
@@ -559,7 +557,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
         isValid: true,
       };
 
-      (segmenter.segmentForVideo as any)
+      vi.mocked(segmenter.segmentForVideo)
         .mockImplementationOnce(() => {
           throw new Error("Failure 1");
         })
@@ -615,7 +613,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
         isValid: false,
       };
 
-      (segmenter.segmentForVideo as any)
+      vi.mocked(segmenter.segmentForVideo)
         .mockImplementationOnce(() => {
           throw new Error("Failure 1");
         })
@@ -660,7 +658,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
 
     it("does not increment failure count when segmenter is unavailable/null and starts when segmenter becomes available", () => {
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-      (controller.getSegmenter as any).mockReturnValue(null);
+      vi.mocked(controller.getSegmenter).mockReturnValue(null);
 
       const { unmount } = renderHelper({
         videoRef,
@@ -683,7 +681,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       expect(warnSpy).not.toHaveBeenCalled();
 
       // Segmenter becomes available later in the same session -> runs normally
-      (controller.getSegmenter as any).mockReturnValue(segmenter);
+      vi.mocked(controller.getSegmenter).mockReturnValue(segmenter);
       tickFrame(16);
 
       expect(segmenter.segmentForVideo).toHaveBeenCalledTimes(1);
@@ -697,7 +695,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      (segmenter.segmentForVideo as any)
+      vi.mocked(segmenter.segmentForVideo)
         .mockImplementationOnce(() => {
           throw new Error("Failure 1");
         })
@@ -767,7 +765,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
         isValid: true,
       };
 
-      (segmenter.segmentForVideo as any)
+      vi.mocked(segmenter.segmentForVideo)
         .mockReturnValueOnce(validGeometry)
         .mockImplementationOnce(() => {
           throw new Error("Runtime fault after valid snapshot");
@@ -803,7 +801,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      (segmenter.segmentForVideo as any).mockImplementation(() => {
+      vi.mocked(segmenter.segmentForVideo).mockImplementation(() => {
         throw new Error("Persistent failure");
       });
 
@@ -856,7 +854,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-      (segmenter.segmentForVideo as any).mockImplementation(() => {
+      vi.mocked(segmenter.segmentForVideo).mockImplementation(() => {
         throw new Error("Session 1 failure");
       });
 
@@ -891,7 +889,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       });
 
       // Prepare healthy segmenter for Session 2
-      (segmenter.segmentForVideo as any).mockReturnValue({
+      vi.mocked(segmenter.segmentForVideo).mockReturnValue({
         centroidX: 0.5,
         centroidY: 0.5,
         topY: 0.1,
@@ -914,7 +912,7 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       expect(tracker.detectForVideo).toHaveBeenCalledTimes(5);
 
       // Verify full failure budget (3) is restored in Session 2
-      (segmenter.segmentForVideo as any).mockImplementation(() => {
+      vi.mocked(segmenter.segmentForVideo).mockImplementation(() => {
         throw new Error("Session 2 failure");
       });
       tickFrame(500); // Session 2 failure 1

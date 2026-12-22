@@ -2,7 +2,11 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { CameraController } from "../../lib/cv/camera-controller";
-import { FilesetResolver, ImageSegmenter } from "@mediapipe/tasks-vision";
+import {
+  FilesetResolver,
+  ImageSegmenter,
+  MPMask,
+} from "@mediapipe/tasks-vision";
 
 // Experimental starting points
 const EXPERIMENTAL_RESOLUTIONS = [
@@ -55,7 +59,7 @@ export function SegmentationPOC() {
       if (segmenter) {
         try {
           segmenter.close();
-        } catch (e) {}
+        } catch {}
       }
     };
   }, [segmenter]);
@@ -143,7 +147,7 @@ export function SegmentationPOC() {
 
     let isActive = true;
 
-    const processFrame = (timestamp: number) => {
+    const processFrame = () => {
       if (!isActive) return;
       rafId.current = requestAnimationFrame(processFrame);
 
@@ -176,7 +180,7 @@ export function SegmentationPOC() {
       let maskData: Uint8Array | Float32Array | null = null;
       let width = 0;
       let height = 0;
-      const masksToClose: any[] = [];
+      const masksToClose: MPMask[] = [];
 
       try {
         try {
@@ -190,11 +194,11 @@ export function SegmentationPOC() {
             if ("categoryMask" in result && result.categoryMask) {
               masksToClose.push(result.categoryMask);
             }
-            if (
-              "categoryMasks" in result &&
-              Array.isArray(result.categoryMasks)
-            ) {
-              masksToClose.push(...result.categoryMasks);
+            const legacyResult = result as typeof result & {
+              categoryMasks?: MPMask[];
+            };
+            if (Array.isArray(legacyResult.categoryMasks)) {
+              masksToClose.push(...legacyResult.categoryMasks);
             }
             if (
               "confidenceMasks" in result &&
@@ -269,7 +273,7 @@ export function SegmentationPOC() {
           if (mask && typeof mask.close === "function") {
             try {
               mask.close();
-            } catch (e) {}
+            } catch {}
           }
         }
       }

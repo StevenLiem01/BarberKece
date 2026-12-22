@@ -26,6 +26,9 @@ export function useTryOnState(customController?: TryOnController) {
   const [canFlip, setCanFlip] = useState(false);
   const [facingMode, setFacingMode] = useState<FacingMode>("user");
 
+  const [ownedController, setOwnedController] =
+    useState<TryOnController | null>(null);
+
   const controllerRef = useRef<TryOnController | null>(null);
   const isOwnedRef = useRef<boolean>(false);
 
@@ -38,7 +41,7 @@ export function useTryOnState(customController?: TryOnController) {
 
     if (!controllerRef.current) {
       isOwnedRef.current = true;
-      controllerRef.current = new TryOnController({
+      const created = new TryOnController({
         onStateChange: (s) => setPrimaryState(s),
         onTrackingStateChange: (t) => setTrackingState(t),
         onErrorChange: (err) => setError(err),
@@ -47,6 +50,8 @@ export function useTryOnState(customController?: TryOnController) {
         onCanFlipChange: (cf) => setCanFlip(cf),
         onFacingModeChange: (fm) => setFacingMode(fm),
       });
+      controllerRef.current = created;
+      setOwnedController(created);
     }
     return controllerRef.current;
   }, [customController]);
@@ -58,16 +63,16 @@ export function useTryOnState(customController?: TryOnController) {
   }, [getOrCreateController]);
 
   const handleStop = useCallback(() => {
-    getOrCreateController().stop();
-  }, [getOrCreateController]);
+    (customController ?? controllerRef.current)?.stop();
+  }, [customController]);
 
   const handleRetry = useCallback(async () => {
     await getOrCreateController().retry();
   }, [getOrCreateController]);
 
   const handleReset = useCallback(() => {
-    getOrCreateController().reset();
-  }, [getOrCreateController]);
+    (customController ?? controllerRef.current)?.reset();
+  }, [customController]);
 
   const handleToggleFacingMode = useCallback(async (): Promise<
     MediaStream | null | undefined
@@ -77,25 +82,25 @@ export function useTryOnState(customController?: TryOnController) {
 
   const handleTrackingStatusChange = useCallback(
     (status: "detected" | "lost") => {
-      getOrCreateController().onTrackingStatusChange(status);
+      (customController ?? controllerRef.current)?.onTrackingStatusChange(
+        status,
+      );
     },
-    [getOrCreateController],
+    [customController],
   );
 
   useEffect(() => {
-    const controller = getOrCreateController();
-    const isOwned = isOwnedRef.current;
-
     return () => {
-      if (isOwned) {
-        controller.dispose();
+      if (isOwnedRef.current && controllerRef.current) {
+        controllerRef.current.dispose();
         controllerRef.current = null;
+        isOwnedRef.current = false;
       }
     };
-  }, [getOrCreateController]);
+  }, [customController]);
 
   return {
-    controller: getOrCreateController(),
+    controller: customController ?? ownedController,
     stream,
     tracker,
     primaryState,

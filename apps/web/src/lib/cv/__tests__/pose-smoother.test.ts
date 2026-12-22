@@ -14,7 +14,7 @@ describe("PoseSmoother", () => {
       eyeDistancePx: 2,
       roll: Math.PI / 4,
     };
-    const smoothed = smoother.smooth(pose as any, 1000);
+    const smoothed = smoother.smooth(pose, 1000);
     expect(smoothed.anchor.x).toBe(10);
     expect(smoothed.anchor.y).toBe(20);
     expect(smoothed.eyeDistancePx).toBe(2);
@@ -28,7 +28,7 @@ describe("PoseSmoother", () => {
       eyeDistancePx: 1,
       roll: Math.PI - 0.1,
     };
-    smoother.smooth(pose1 as any, 1000);
+    smoother.smooth(pose1, 1000);
 
     // Step slightly above -π (which is physically very close to the previous angle)
     const pose2 = {
@@ -36,7 +36,7 @@ describe("PoseSmoother", () => {
       eyeDistancePx: 1,
       roll: -Math.PI + 0.1,
     };
-    const smoothed = smoother.smooth(pose2 as any, 1033);
+    const smoothed = smoother.smooth(pose2, 1033);
 
     // The smoothed value should NOT drop through 0. It should stay near ±π.
     // Since it's averaging sin and cos, the magnitude of the angle should be near π.
@@ -47,14 +47,14 @@ describe("PoseSmoother", () => {
     const pose1 = { anchor: { x: 10, y: 10 }, eyeDistancePx: 1, roll: 0 };
     const pose2 = { anchor: { x: 20, y: 20 }, eyeDistancePx: 2, roll: 1 };
 
-    smoother.smooth(pose1 as any, 1000);
-    smoother.smooth(pose2 as any, 1033);
+    smoother.smooth(pose1, 1000);
+    smoother.smooth(pose2, 1033);
 
     smoother.reset();
 
     // After reset, it should behave like the first call
     const pose3 = { anchor: { x: 50, y: 50 }, eyeDistancePx: 5, roll: 2 };
-    const smoothed = smoother.smooth(pose3 as any, 2000);
+    const smoothed = smoother.smooth(pose3, 2000);
 
     expect(smoothed.anchor.x).toBe(50);
     expect(smoothed.anchor.y).toBe(50);
