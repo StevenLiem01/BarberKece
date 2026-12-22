@@ -1,5 +1,6 @@
 import { CameraController, FacingMode } from "./camera-controller";
 import { MediaPipeFaceTracker } from "./mediapipe-tracker";
+import { MediaPipeHairSegmenter } from "./mediapipe-hair-segmenter";
 
 export type TryOnPrimaryState =
   "idle" | "permission-pending" | "initializing" | "running" | "error";
@@ -17,11 +18,13 @@ export interface TryOnStateError {
 export interface TryOnControllerOptions {
   cameraController?: CameraController;
   trackerFactory?: () => MediaPipeFaceTracker;
+  segmenterFactory?: () => MediaPipeHairSegmenter;
   onStateChange?: (state: TryOnPrimaryState) => void;
   onTrackingStateChange?: (state: TryOnTrackingState) => void;
   onErrorChange?: (error: TryOnStateError | null) => void;
   onStreamChange?: (stream: MediaStream | null) => void;
   onTrackerChange?: (tracker: MediaPipeFaceTracker | null) => void;
+  onSegmenterChange?: (segmenter: MediaPipeHairSegmenter | null) => void;
   onCanFlipChange?: (canFlip: boolean) => void;
   onFacingModeChange?: (mode: FacingMode) => void;
 }
@@ -32,6 +35,7 @@ export class TryOnController {
   private error: TryOnStateError | null = null;
   private stream: MediaStream | null = null;
   private tracker: MediaPipeFaceTracker | null = null;
+  private segmenter: MediaPipeHairSegmenter | null = null;
   private canFlip = false;
   private facingMode: FacingMode = "user";
   private isDisposed = false;
@@ -79,6 +83,10 @@ export class TryOnController {
 
   getTracker(): MediaPipeFaceTracker | null {
     return this.tracker;
+  }
+
+  getSegmenter(): MediaPipeHairSegmenter | null {
+    return this.segmenter;
   }
 
   getCanFlip(): boolean {
@@ -133,6 +141,15 @@ export class TryOnController {
       }
       this.tracker = null;
       this.options.onTrackerChange?.(null);
+    }
+    if (this.segmenter) {
+      try {
+        this.segmenter.close();
+      } catch {
+        // Safe discard
+      }
+      this.segmenter = null;
+      this.options.onSegmenterChange?.(null);
     }
     this.cameraController.stop();
 
@@ -193,34 +210,97 @@ export class TryOnController {
     this.tracker = newTracker;
     this.options.onTrackerChange?.(newTracker);
 
-    // 2. Request camera with explicit permission flow
-    this.setPrimaryState("permission-pending");
-    const stream = await this.cameraController.start(this.facingMode);
-
-    // Sequence check after camera acquisition
-    if (this.isDisposed || currentRequestId !== this.startRequestId) {
-      if (this.tracker) {
+    // 1b. Initialize Segmenter sequentially after FaceTracker
+    // Prefer deterministic initialization order and cleanup.
+    let newSegmenter: MediaPipeHairSegmenter | null = null;
+    try {
+      newSegmenter = this.options.segmenterFactory
+        ? this.options.segmenterFactory()
+        : new MediaPipeHairSegmenter();
+      await newSegmenter.initialize();
+    } catch (segmenterErr) {
+      // Graceful degradation: segmenter fails but we don't block FaceTracker
+      if (newSegmenter) {
         try {
-          this.tracker.close();
+          newSegmenter.close();
+        } catch {
+          // Safe discard
+        }
+        newSegmenter = null;
+      }
+      console.warn("Hair segmenter initialization failed, degrading to face-only", segmenterErr);
+    }
+
+    // Sequence check after segmenter initialization
+    if (this.isDisposed || currentRequestId !== this.startRequestId) {
+      if (newTracker && this.tracker === newTracker) {
+        try {
+          newTracker.close();
         } catch {
           // Safe discard
         }
         this.tracker = null;
         this.options.onTrackerChange?.(null);
       }
+      if (newSegmenter) {
+        try {
+          newSegmenter.close();
+        } catch {
+          // Safe discard
+        }
+      }
       return;
     }
 
-    if (!stream) {
-      // Camera failed after tracker initialization - must close tracker to prevent leaks
-      if (this.tracker) {
+    this.segmenter = newSegmenter;
+    this.options.onSegmenterChange?.(newSegmenter);
+
+    // 2. Request camera with explicit permission flow
+    this.setPrimaryState("permission-pending");
+    const stream = await this.cameraController.start(this.facingMode);
+
+    // Sequence check after camera acquisition
+    if (this.isDisposed || currentRequestId !== this.startRequestId) {
+      if (newTracker && this.tracker === newTracker) {
         try {
-          this.tracker.close();
+          newTracker.close();
         } catch {
           // Safe discard
         }
         this.tracker = null;
         this.options.onTrackerChange?.(null);
+      }
+      if (newSegmenter && this.segmenter === newSegmenter) {
+        try {
+          newSegmenter.close();
+        } catch {
+          // Safe discard
+        }
+        this.segmenter = null;
+        this.options.onSegmenterChange?.(null);
+      }
+      return;
+    }
+
+    if (!stream) {
+      // Camera failed after tracker initialization - must close tracker to prevent leaks
+      if (newTracker && this.tracker === newTracker) {
+        try {
+          newTracker.close();
+        } catch {
+          // Safe discard
+        }
+        this.tracker = null;
+        this.options.onTrackerChange?.(null);
+      }
+      if (newSegmenter && this.segmenter === newSegmenter) {
+        try {
+          newSegmenter.close();
+        } catch {
+          // Safe discard
+        }
+        this.segmenter = null;
+        this.options.onSegmenterChange?.(null);
       }
       this.setPrimaryState("error");
       this.mapAndSetCameraError(this.lastCameraError);
@@ -243,6 +323,15 @@ export class TryOnController {
       }
       this.tracker = null;
       this.options.onTrackerChange?.(null);
+    }
+    if (this.segmenter) {
+      try {
+        this.segmenter.close();
+      } catch {
+        // Safe discard
+      }
+      this.segmenter = null;
+      this.options.onSegmenterChange?.(null);
     }
     this.stream = null;
     this.setPrimaryState("idle");

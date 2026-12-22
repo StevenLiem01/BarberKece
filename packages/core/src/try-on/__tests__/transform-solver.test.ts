@@ -9,13 +9,13 @@ describe("TransformSolver", () => {
   it("calculates transform for a neutral pose and centered asset correctly", () => {
     const pose: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 1.0,
+      eyeDistancePx: 100, // 10% of canvas width
       roll: 0,
     };
 
     const calibration: AssetCalibration = {
-      baselineWidth: 200,
-      baselineHeight: 200,
+      widthMultiplier: 2.0, // asset should be 200px wide
+      heightMultiplier: 2.0, // asset should be 200px high
     };
 
     const transform = solveTransform(
@@ -31,20 +31,21 @@ describe("TransformSolver", () => {
     expect(transform).not.toBeNull();
     expect(transform?.translationX).toBe(400);
     expect(transform?.translationY).toBe(400);
-    expect(transform?.scale).toBe(1.0);
+    expect(transform?.width).toBe(200);
+    expect(transform?.height).toBe(200);
     expect(transform?.rotation).toBe(0);
   });
 
   it("calculates transform for a scaled and rotated pose", () => {
     const pose: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 2.0,
+      eyeDistancePx: 200, // 20% of canvas width
       roll: Math.PI / 4,
     };
 
     const calibration: AssetCalibration = {
-      baselineWidth: 100,
-      baselineHeight: 150,
+      widthMultiplier: 1.0, // scaled asset width should be 200
+      heightMultiplier: 1.5, // scaled asset height should be 300
     };
 
     const transform = solveTransform(
@@ -60,22 +61,55 @@ describe("TransformSolver", () => {
     expect(transform).not.toBeNull();
     expect(transform?.translationX).toBe(400);
     expect(transform?.translationY).toBe(350);
-    expect(transform?.scale).toBe(2.0);
+    expect(transform?.width).toBe(200);
+    expect(transform?.height).toBe(300);
     expect(transform?.rotation).toBe(Math.PI / 4);
   });
 
-  it("applies positive anchor offsets correctly", () => {
-    const pose: Pose = {
+  it("maintains equivalent relative size when resolution changes but physical proportion is constant", () => {
+    // Face takes up 20% of the screen
+    // Resolution 1: 1280x720. 20% of 1280 is 256 pixels.
+    const pose1: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 1.0,
+      eyeDistancePx: 256,
       roll: 0,
     };
 
     const calibration: AssetCalibration = {
-      baselineWidth: 200,
-      baselineHeight: 200,
-      anchorOffsetX: 0.1, // Shift anchor 10% to the right -> asset moves 10% left
-      anchorOffsetY: 0.2, // Shift anchor 20% down -> asset moves 20% up
+      widthMultiplier: 2.0,
+      heightMultiplier: 2.0,
+    };
+
+    const transform1 = solveTransform(pose1, calibration, 1280, 720);
+    expect(transform1?.width).toBe(512); // Hairstyle is exactly 512px (which is 40% of 1280)
+
+    // Resolution 2: 480x640. 20% of 480 is 96 pixels.
+    const pose2: Pose = {
+      anchor: { x: 0.5, y: 0.5 },
+      eyeDistancePx: 96,
+      roll: 0,
+    };
+
+    const transform2 = solveTransform(pose2, calibration, 480, 640);
+    expect(transform2?.width).toBe(192); // Hairstyle is exactly 192px (which is 40% of 480)
+    
+    // Invariant check: ratio of hairstyle width to canvas width must be identical (0.4)
+    expect(transform1!.width / 1280).toBeCloseTo(0.4);
+    expect(transform2!.width / 480).toBeCloseTo(0.4);
+  });
+
+  it("calculates transform with positive anchor offset", () => {
+    const pose: Pose = {
+      anchor: { x: 0.5, y: 0.5 },
+      eyeDistancePx: 100,
+      roll: 0,
+    };
+
+    const calibration: AssetCalibration = {
+      widthMultiplier: 2.0,
+      heightMultiplier: 2.0,
+      anchorOffsetX: 0.1, // shift left by 10% of width (20px)
+      anchorOffsetY: 0.2, // shift up by 20% of height (40px)
     };
 
     const transform = solveTransform(
@@ -85,26 +119,24 @@ describe("TransformSolver", () => {
       canvasHeight,
     );
 
-    // Un-offset center translation is (400, 400)
-    // Offset X = 0.1 * 200 = 20 -> Translation X = 400 - 20 = 380
-    // Offset Y = 0.2 * 200 = 40 -> Translation Y = 400 - 40 = 360
-    expect(transform).not.toBeNull();
+    // Default translation is (400, 400)
+    // Offset translation is (400 - 20, 400 - 40) = (380, 360)
     expect(transform?.translationX).toBe(380);
     expect(transform?.translationY).toBe(360);
   });
 
-  it("applies negative anchor offsets correctly", () => {
+  it("calculates transform with negative anchor offset", () => {
     const pose: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 2.0,
+      eyeDistancePx: 100,
       roll: 0,
     };
 
     const calibration: AssetCalibration = {
-      baselineWidth: 200,
-      baselineHeight: 200,
-      anchorOffsetX: -0.1,
-      anchorOffsetY: -0.2,
+      widthMultiplier: 2.0,
+      heightMultiplier: 2.0,
+      anchorOffsetX: -0.1, // shift right by 10% of width (20px)
+      anchorOffsetY: -0.2, // shift down by 20% of height (40px)
     };
 
     const transform = solveTransform(
@@ -114,24 +146,21 @@ describe("TransformSolver", () => {
       canvasHeight,
     );
 
-    // Scaled asset size is 400x400
-    // Un-offset translation is (500 - 200, 500 - 200) = (300, 300)
-    // Offset X = -0.1 * 400 = -40 -> Translation X = 300 - (-40) = 340
-    // Offset Y = -0.2 * 400 = -80 -> Translation Y = 300 - (-80) = 380
-    expect(transform).not.toBeNull();
-    expect(transform?.translationX).toBe(340);
-    expect(transform?.translationY).toBe(380);
+    // Default translation is (400, 400)
+    // Offset translation is (400 - (-20), 400 - (-40)) = (420, 440)
+    expect(transform?.translationX).toBe(420);
+    expect(transform?.translationY).toBe(440);
   });
 
-  it("returns null for non-positive or non-finite canvas dimensions", () => {
+  it("returns null if canvas dimensions are invalid", () => {
     const pose: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 1.0,
+      eyeDistancePx: 100,
       roll: 0,
     };
     const calibration: AssetCalibration = {
-      baselineWidth: 200,
-      baselineHeight: 200,
+      widthMultiplier: 2.0,
+      heightMultiplier: 2.0,
     };
 
     expect(solveTransform(pose, calibration, 0, 1000)).toBeNull();
@@ -144,161 +173,148 @@ describe("TransformSolver", () => {
     ).toBeNull();
   });
 
-  it("returns null for invalid or non-finite pose attributes", () => {
-    const calibration: AssetCalibration = {
-      baselineWidth: 200,
-      baselineHeight: 200,
-    };
-
-    // Non-positive or non-finite scale
-    expect(
-      solveTransform(
-        { anchor: { x: 0.5, y: 0.5 }, scale: 0, roll: 0 },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        { anchor: { x: 0.5, y: 0.5 }, scale: -1, roll: 0 },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        { anchor: { x: 0.5, y: 0.5 }, scale: Number.NaN, roll: 0 },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-
-    // Non-finite anchor coordinates
-    expect(
-      solveTransform(
-        { anchor: { x: Number.NaN, y: 0.5 }, scale: 1, roll: 0 },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        { anchor: { x: 0.5, y: Number.POSITIVE_INFINITY }, scale: 1, roll: 0 },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        { anchor: { x: 0.5, y: 0.5, z: Number.NaN }, scale: 1, roll: 0 },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-
-    // Non-finite roll
-    expect(
-      solveTransform(
-        { anchor: { x: 0.5, y: 0.5 }, scale: 1, roll: Number.NaN },
-        calibration,
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-  });
-
-  it("returns null for invalid or non-finite asset calibration", () => {
-    const pose: Pose = {
+  describe("Validation against invalid inputs", () => {
+    const validPose: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 1.0,
+      eyeDistancePx: 100,
       roll: 0,
     };
 
-    expect(
-      solveTransform(
-        pose,
-        { baselineWidth: 0, baselineHeight: 200 },
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        pose,
-        { baselineWidth: -100, baselineHeight: 200 },
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        pose,
-        { baselineWidth: Number.NaN, baselineHeight: 200 },
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        pose,
-        { baselineWidth: 200, baselineHeight: 0 },
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        pose,
-        { baselineWidth: 200, baselineHeight: 200, anchorOffsetX: Number.NaN },
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
-    expect(
-      solveTransform(
-        pose,
-        {
-          baselineWidth: 200,
-          baselineHeight: 200,
-          anchorOffsetY: Number.POSITIVE_INFINITY,
-        },
-        canvasWidth,
-        canvasHeight,
-      ),
-    ).toBeNull();
+    const validCalibration: AssetCalibration = {
+      widthMultiplier: 2.0,
+      heightMultiplier: 2.0,
+    };
+
+    it("returns null if pose is missing", () => {
+      expect(
+        solveTransform(null as unknown as Pose, validCalibration, 1000, 1000),
+      ).toBeNull();
+    });
+
+    it("returns null if calibration is missing", () => {
+      expect(
+        solveTransform(
+          validPose,
+          null as unknown as AssetCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+    });
+
+    it("returns null if pose anchor is invalid", () => {
+      expect(
+        solveTransform(
+          { ...validPose, anchor: { x: Number.NaN, y: 0.5 } },
+          validCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+      expect(
+        solveTransform(
+          { ...validPose, anchor: { x: 0.5, y: Number.POSITIVE_INFINITY } },
+          validCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+    });
+
+    it("returns null if pose eyeDistancePx is invalid", () => {
+      expect(
+        solveTransform(
+          { ...validPose, eyeDistancePx: 0 },
+          validCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+      expect(
+        solveTransform(
+          { ...validPose, eyeDistancePx: -100 },
+          validCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+      expect(
+        solveTransform(
+          { ...validPose, eyeDistancePx: Number.NaN },
+          validCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+    });
+
+    it("returns null if pose roll is invalid", () => {
+      expect(
+        solveTransform(
+          { ...validPose, roll: Number.NaN },
+          validCalibration,
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+    });
+
+    it("returns null if calibration widthMultiplier is invalid", () => {
+      const invalidCals = [
+        { widthMultiplier: 0, heightMultiplier: 2.0 },
+        { widthMultiplier: -100, heightMultiplier: 2.0 },
+        { widthMultiplier: Number.NaN, heightMultiplier: 2.0 },
+      ];
+      for (const cal of invalidCals) {
+        expect(solveTransform(validPose, cal, 1000, 1000)).toBeNull();
+      }
+    });
+
+    it("returns null if calibration heightMultiplier is invalid", () => {
+      const invalidCals = [
+        { widthMultiplier: 2.0, heightMultiplier: 0 },
+        { widthMultiplier: 2.0, heightMultiplier: -100 },
+        { widthMultiplier: 2.0, heightMultiplier: Number.NaN },
+      ];
+      for (const cal of invalidCals) {
+        expect(solveTransform(validPose, cal, 1000, 1000)).toBeNull();
+      }
+    });
+
+    it("returns null if anchor offsets are invalid", () => {
+      expect(
+        solveTransform(
+          validPose,
+          { ...validCalibration, anchorOffsetX: Number.NaN },
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+      expect(
+        solveTransform(
+          validPose,
+          { ...validCalibration, anchorOffsetY: Number.POSITIVE_INFINITY },
+          1000,
+          1000,
+        ),
+      ).toBeNull();
+    });
   });
 
   it("is mathematically repeatable for identical inputs", () => {
     const pose: Pose = {
       anchor: { x: 0.5, y: 0.5 },
-      scale: 2.0,
-      roll: 0.5,
+      eyeDistancePx: 100,
+      roll: 0.1,
     };
-
     const calibration: AssetCalibration = {
-      baselineWidth: 200,
-      baselineHeight: 200,
-      anchorOffsetX: -0.1,
+      widthMultiplier: 2.0,
+      heightMultiplier: 2.0,
+      anchorOffsetX: 0.05,
     };
 
-    const transform1 = solveTransform(
-      pose,
-      calibration,
-      canvasWidth,
-      canvasHeight,
-    );
-    const transform2 = solveTransform(
-      pose,
-      calibration,
-      canvasWidth,
-      canvasHeight,
-    );
+    const transform1 = solveTransform(pose, calibration, 1000, 1000);
+    const transform2 = solveTransform(pose, calibration, 1000, 1000);
 
     expect(transform1).toEqual(transform2);
   });

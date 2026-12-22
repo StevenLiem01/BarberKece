@@ -69,7 +69,9 @@ describe("CameraController", () => {
 
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(getUserMedia).toHaveBeenCalledWith({
-      video: { facingMode: "environment" },
+      video: {
+        facingMode: "environment",
+      },
       audio: false,
     });
     expect(stream).toBe(mockStream);
@@ -77,6 +79,26 @@ describe("CameraController", () => {
     expect(controller.getFacingMode()).toBe("environment");
     expect(onStreamChange).toHaveBeenCalledWith(mockStream);
     expect(onLoadingChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("requests expected facingMode on default start()", async () => {
+    const mockStream = createMockStream();
+    const getUserMedia = vi.fn().mockResolvedValue(mockStream);
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { getUserMedia },
+      configurable: true,
+      writable: true,
+    });
+
+    const controller = new CameraController();
+    await controller.start();
+
+    expect(getUserMedia).toHaveBeenCalledWith({
+      video: {
+        facingMode: "user",
+      },
+      audio: false,
+    });
   });
 
   it("stops every MediaStreamTrack on stop() and clears stream state", async () => {
@@ -225,3 +247,4 @@ describe("CameraController", () => {
     expect(controller.getStream()).toBeNull();
   });
 });
+

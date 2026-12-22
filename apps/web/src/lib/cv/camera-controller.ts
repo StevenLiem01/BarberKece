@@ -37,9 +37,29 @@ export class CameraController {
 
     try {
       const newStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: mode },
+        video: {
+          facingMode: mode,
+        },
         audio: false,
       });
+
+      const track = newStream.getVideoTracks()[0];
+      if (track && typeof track.getCapabilities === "function") {
+        const caps = track.getCapabilities() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+        if (caps.zoom && typeof caps.zoom.min === "number" && typeof caps.zoom.max === "number") {
+          const desiredZoom = 1.75;
+          if (desiredZoom >= caps.zoom.min && desiredZoom <= caps.zoom.max) {
+            try {
+              await track.applyConstraints({
+                advanced: [{ zoom: desiredZoom } as any]
+              });
+            } catch (e) {
+              // Ignore failure to apply zoom constraint; we don't want to fail the camera startup
+              console.warn("Failed to apply temporary zoom 1.75:", e);
+            }
+          }
+        }
+      }
 
       // Guard against disposal or newer requests overtaking while awaiting
       if (this.isDisposed || currentRequestId !== this.requestId) {

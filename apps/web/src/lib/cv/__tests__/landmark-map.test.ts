@@ -14,7 +14,7 @@ describe("MEDIA_PIPE_LANDMARK_MAP", () => {
     );
   });
 
-  it("integrates with M6-01 extractPose to derive anchor, roll, and scale", () => {
+  it("integrates with M6-01 extractPose to derive anchor, roll, and eyeDistancePx", () => {
     // Create an array of 468 dummy landmarks
     const landmarks: NormalizedLandmark[] = Array.from({ length: 468 }, () => ({
       x: 0,
@@ -26,7 +26,7 @@ describe("MEDIA_PIPE_LANDMARK_MAP", () => {
     landmarks[MEDIA_PIPE_LANDMARK_MAP.leftEye] = { x: 0.4, y: 0.35, z: 0 };
     landmarks[MEDIA_PIPE_LANDMARK_MAP.rightEye] = { x: 0.6, y: 0.35, z: 0 };
 
-    const pose = extractPose(landmarks, MEDIA_PIPE_LANDMARK_MAP);
+    const pose = extractPose(landmarks, MEDIA_PIPE_LANDMARK_MAP, 1000, 1000);
 
     expect(pose).not.toBeNull();
     // Anchor should be exact midpoint: (0.5, 0.35)
@@ -36,7 +36,7 @@ describe("MEDIA_PIPE_LANDMARK_MAP", () => {
     // Roll angle should be 0 radians (level horizontal eyes)
     expect(pose?.roll).toBeCloseTo(0);
 
-    // Distance is 0.2, baseline is 0.1 => scale = 2.0
-    expect(pose?.scale).toBeCloseTo(2.0);
+    // Physical pixel distance is 0.2 * 1000 = 200
+    expect(pose?.eyeDistancePx).toBeCloseTo(200);
   });
 });

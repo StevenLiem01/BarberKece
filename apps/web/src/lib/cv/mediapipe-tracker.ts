@@ -22,10 +22,18 @@ export class MediaPipeFaceTracker implements FaceTracker {
   }
 
   detectForVideo(
-    video: HTMLVideoElement,
+    video: HTMLVideoElement | HTMLCanvasElement,
     timestamp: number,
   ): FaceDetectionResult | null {
-    if (!this.landmarker || video.readyState < 2) {
+    if (!this.landmarker) {
+      return null;
+    }
+
+    if ("readyState" in video) {
+      if (video.readyState < 2) {
+        return null;
+      }
+    } else if (video.width === 0 || video.height === 0) {
       return null;
     }
 

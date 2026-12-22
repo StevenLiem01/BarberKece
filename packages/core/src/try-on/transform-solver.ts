@@ -32,18 +32,18 @@ export function solveTransform(
     !Number.isFinite(pose.anchor.x) ||
     !Number.isFinite(pose.anchor.y) ||
     (pose.anchor.z !== undefined && !Number.isFinite(pose.anchor.z)) ||
-    !Number.isFinite(pose.scale) ||
-    pose.scale <= 0 ||
+    !Number.isFinite(pose.eyeDistancePx) ||
+    pose.eyeDistancePx <= 0 ||
     !Number.isFinite(pose.roll)
   ) {
     return null;
   }
 
   if (
-    !Number.isFinite(calibration.baselineWidth) ||
-    calibration.baselineWidth <= 0 ||
-    !Number.isFinite(calibration.baselineHeight) ||
-    calibration.baselineHeight <= 0 ||
+    !Number.isFinite(calibration.widthMultiplier) ||
+    calibration.widthMultiplier <= 0 ||
+    !Number.isFinite(calibration.heightMultiplier) ||
+    calibration.heightMultiplier <= 0 ||
     (calibration.anchorOffsetX !== undefined &&
       !Number.isFinite(calibration.anchorOffsetX)) ||
     (calibration.anchorOffsetY !== undefined &&
@@ -56,12 +56,9 @@ export function solveTransform(
   const anchorPixelX = pose.anchor.x * canvasWidth;
   const anchorPixelY = pose.anchor.y * canvasHeight;
 
-  // The final scale is the pose scale (how big the face is relative to the neutral baseline)
-  const finalScale = pose.scale;
-
-  // The asset's current scaled dimensions
-  const scaledWidth = calibration.baselineWidth * finalScale;
-  const scaledHeight = calibration.baselineHeight * finalScale;
+  // The final scaled dimensions are relative to the detected eye distance
+  const scaledWidth = calibration.widthMultiplier * pose.eyeDistancePx;
+  const scaledHeight = calibration.heightMultiplier * pose.eyeDistancePx;
 
   // Calculate the default center translation (placing the center of the asset at the anchor point)
   let translationX = anchorPixelX - scaledWidth / 2;
@@ -82,7 +79,8 @@ export function solveTransform(
   if (
     !Number.isFinite(translationX) ||
     !Number.isFinite(translationY) ||
-    !Number.isFinite(finalScale) ||
+    !Number.isFinite(scaledWidth) ||
+    !Number.isFinite(scaledHeight) ||
     !Number.isFinite(pose.roll)
   ) {
     return null;
@@ -91,7 +89,8 @@ export function solveTransform(
   return {
     translationX,
     translationY,
-    scale: finalScale,
+    width: scaledWidth,
+    height: scaledHeight,
     rotation: pose.roll, // Roll is already in radians
   };
 }

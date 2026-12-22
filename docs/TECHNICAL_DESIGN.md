@@ -3175,17 +3175,68 @@ Deferred:
 
 ## Virtual Hair Filter Specification
 
-Deferred:
+This section outlines the candidate hybrid AI-assisted CV architecture for M6 (pending POC validation) and its fallback constraints.
 
-- exact face landmark model
-- exact CV runtime
-- exact renderer
-- exact asset representation
-- exact anchor/calibration system
-- exact smoothing/interpolation
-- exact worker/offscreen rendering strategy
-- exact device capability detection
-- exact adaptive-quality thresholds
+### Architecture
+
+```text
+Camera
+  │
+  ├── Face Analysis
+  │     └── MediaPipe Face Landmarker
+  │           ├── landmarks
+  │           └── transformation matrix where useful
+  │
+  ├── Hair Analysis
+  │     └── Preferred candidate: MediaPipe Hair Segmenter
+  │           └── ephemeral hair mask
+  │                 └── provider-neutral hair geometry
+  │
+  └── Rendering Input
+          ↓
+    Face/Head Geometry
+    +
+    Hair Geometry if available
+          ↓
+    Adaptive Hairstyle Fitting
+          ↓
+    Existing Transform/Fallback Calibration
+          ↓
+    Canvas2D Rendering
+```
+
+### Provider Boundaries
+Provider-specific types (e.g., MediaPipe) must remain at adapter boundaries where practical. Core domain code should depend on provider-neutral representations rather than directly coupling to a specific vendor's mask or matrix format.
+
+### Hair Geometry
+Hair geometry is conceptual and provider-neutral. It may include information such as bounds, center, size, and validity/confidence. The exact interface will be defined during implementation design.
+
+### Adaptive Fitting
+Adaptive fitting combines face/head geometry, available hair geometry, and hairstyle asset metadata (calibration). If hair geometry is unavailable or invalid, the pipeline falls back to the existing landmark-based transform path.
+
+### Face Transformation Matrix
+The Face Landmarker's transformation matrix is an investigation candidate intended to evaluate potential improvements in head orientation handling, especially pitch. Existing pose estimation remains valid until measured evidence supports a change.
+
+### Scheduling
+Face inference, hair segmentation inference, and rendering are not required to operate at the same cadence. They may run independently, but exact frequencies or scheduling mechanisms (e.g., `requestAnimationFrame`, `setInterval`, or worker) will be determined empirically.
+
+### Worker
+Off-main-thread segmentation MAY be introduced if profiling demonstrates unacceptable main-thread contention and the chosen browser/model integration supports it safely. It is not currently mandatory.
+
+### Telemetry
+Telemetry must anticipate metrics for:
+- face inference latency;
+- segmentation inference latency;
+- segmentation cadence/effective FPS;
+- segmentation result age/staleness;
+- adaptive fitting duration;
+- render duration;
+- skipped segmentation work (if relevant).
+
+### Graceful Degradation
+- **Best path:** Face tracking + usable hair segmentation → adaptive fitting.
+- **Fallback:** Face tracking available but segmentation unavailable/too expensive → existing landmark-based fitting.
+- **Unsupported:** Core camera/face tracking fails → existing unsupported/static/gallery fallback.
 
 ---
 

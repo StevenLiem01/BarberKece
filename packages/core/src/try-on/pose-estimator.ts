@@ -10,6 +10,8 @@ import { LandmarkMap, NormalizedLandmark, Pose } from "./types.js";
 export function extractPose(
   landmarks: NormalizedLandmark[],
   map: LandmarkMap,
+  canvasWidth: number,
+  canvasHeight: number,
 ): Pose | null {
   if (!landmarks || landmarks.length === 0 || !map) {
     return null;
@@ -26,12 +28,16 @@ export function extractPose(
     return null; // Required landmarks missing
   }
 
-  // Validate that required coordinates are finite numbers
+  // Validate that required coordinates and canvas dimensions are finite numbers
   if (
     !Number.isFinite(leftEye.x) ||
     !Number.isFinite(leftEye.y) ||
     !Number.isFinite(rightEye.x) ||
-    !Number.isFinite(rightEye.y)
+    !Number.isFinite(rightEye.y) ||
+    !Number.isFinite(canvasWidth) ||
+    canvasWidth <= 0 ||
+    !Number.isFinite(canvasHeight) ||
+    canvasHeight <= 0
   ) {
     return null;
   }
@@ -44,29 +50,24 @@ export function extractPose(
     return null;
   }
 
-  const dx = rightEye.x - leftEye.x;
-  const dy = rightEye.y - leftEye.y;
+  // Calculate distances in pixel space using canvas dimensions
+  // This ensures mathematical consistency across different aspect ratios
+  const dxPx = (rightEye.x - leftEye.x) * canvasWidth;
+  const dyPx = (rightEye.y - leftEye.y) * canvasHeight;
 
   // Eye distance must be strictly finite and positive (rejects coincident/collapsed landmarks)
-  const eyeDistance = Math.sqrt(dx * dx + dy * dy);
-  if (!Number.isFinite(eyeDistance) || eyeDistance <= 0) {
+  const eyeDistancePx = Math.sqrt(dxPx * dxPx + dyPx * dyPx);
+  if (!Number.isFinite(eyeDistancePx) || eyeDistancePx <= 0) {
     return null;
   }
 
-  // Neutral eye distance constant (purely an arbitrary standard for this solver).
-  // If eyeDistance is 0.1, scale is 1.0. If eyeDistance is 0.2, scale is 2.0.
-  const NEUTRAL_EYE_DISTANCE = 0.1;
-  const scale = eyeDistance / NEUTRAL_EYE_DISTANCE;
-  if (!Number.isFinite(scale) || scale <= 0) {
-    return null;
-  }
-
-  const roll = Math.atan2(dy, dx);
+  // Calculate roll in aspect-ratio-corrected pixel space
+  const roll = Math.atan2(dyPx, dxPx);
   if (!Number.isFinite(roll)) {
     return null;
   }
 
-  // Calculate anchor point (midpoint between left and right eye)
+  // Calculate anchor point (midpoint between left and right eye) in normalized space
   const anchor: NormalizedLandmark = {
     x: (leftEye.x + rightEye.x) / 2,
     y: (leftEye.y + rightEye.y) / 2,
@@ -87,6 +88,6 @@ export function extractPose(
   return {
     anchor,
     roll,
-    scale,
+    eyeDistancePx,
   };
 }

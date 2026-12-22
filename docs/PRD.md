@@ -1513,10 +1513,13 @@ Product requires:
 - hairstyle asset alignment;
 - real-time rendering.
 
-Optional advanced component:
+Preferred Candidate Architecture: Hybrid AI-assisted Computer Vision.
+The preferred technical direction evaluates using both Face Landmarker and Hair Segmentation as complementary client-side CV signals for adaptive hairstyle fitting. 
 
-- hair segmentation;
-- occlusion handling.
+Hair segmentation is pending isolated feasibility and physical-device performance validation.
+
+Release 1 Fallback:
+If segmentation is unavailable, unsuitable, or fails to meet performance targets, the existing landmark-only fitting remains the primary graceful fallback path. Rendering itself remains deterministic and client-side in all cases.
 
 Technical selection ditentukan dalam Technical Design.
 
@@ -1579,7 +1582,8 @@ By default:
 - frame tidak dikirim ke server;
 - tidak ada biometric identity recognition;
 - tidak ada face identity matching;
-- tidak ada background recording.
+- tidak ada background recording;
+- segmentation masks dan landmarks adalah ephemeral client-side inference outputs dan tidak disimpan (not persisted by default).
 
 Jika user memilih:
 
@@ -1591,7 +1595,7 @@ harus ada explicit action.
 
 # 58. Unsupported Device / Browser
 
-Jika real-time filter tidak dapat berjalan:
+Jika real-time filter tidak dapat berjalan sama sekali:
 
 Sistem tidak boleh crash.
 
@@ -1607,6 +1611,8 @@ Offer:
 - static preview;
 - recommendation;
 - continue booking.
+
+Note: Kegagalan inferensi segmentasi saja (segmentation failure) TIDAK membuat seluruh Virtual Try-On menjadi tidak didukung (unsupported), selama landmark-only fitting masih dapat berjalan dengan baik sebagai graceful fallback.
 
 ---
 
@@ -1684,7 +1690,7 @@ Asset type dapat berupa:
 - deformable mesh;
 - 3D model.
 
-Final implementation ditentukan oleh technical feasibility.
+Dengan diperkenalkannya adaptive fitting berbasis hair geometry, calibration metadata (seperti scale dan anchor points) dapat difungsikan sebagai asset-specific fitting adjustment, padding, atau fallback calibration, dan bukan satu-satunya penentu fitting utama. Final implementation schema ditentukan oleh technical feasibility.
 
 ---
 
@@ -1701,6 +1707,13 @@ Minimum quality target:
 - tidak terjadi flicker berlebihan;
 - user dapat mengenali hairstyle dengan jelas.
 
+Dengan pendekatan Hybrid CV, arsitektur juga harus menargetkan perbaikan pada:
+- coverage (penutupan area rambut asli);
+- placement (penempatan presisi);
+- scale (proporsi terhadap dimensi rambut aktual);
+- stability;
+- adaptation across users.
+
 ---
 
 # 63. Filter Performance Targets
@@ -1712,11 +1725,12 @@ Target untuk supported mid-range smartphone:
 - input-to-render latency target ≤ 150 ms;
 - UI tetap responsive selama filter aktif.
 
-Jika device tidak mencapai threshold:
-
+Karena segmentasi akan menambahkan inference cost:
+- face tracking dan segmentation processing dapat berjalan pada independent cadences;
+- jika device tidak mencapai threshold performa, sistem harus menerapkan adaptive quality/fallback;
 - reduce render quality;
 - reduce model resolution;
-- fallback gracefully.
+- fallback gracefully (e.g. ke landmark-only fitting).
 
 Target final perlu diuji pada device matrix.
 
@@ -2872,6 +2886,12 @@ Accepted when:
 9. no camera frame is persisted by default;
 10. unsupported device receives graceful fallback;
 11. filter does not block entire website if model fails.
+
+**M6 Feasibility Gate (Hybrid CV vs. Baseline):**
+- Hair Segmentation is NOT currently mandatory for M6 / Release 1 acceptance while its feasibility remains unproven.
+- The baseline landmark-based Virtual Try-On remains a valid Release 1 acceptance path if it satisfies the existing Virtual Hair Filter quality, performance, privacy, usability, and fallback requirements.
+- The enhanced Hair Segmentation + adaptive hair-aware fitting path becomes part of the production acceptance path only if it passes the approved POC, quality, privacy, and physical-device performance validation.
+- Failure of Hair Segmentation feasibility alone must NOT invalidate the entire M6 milestone.
 
 ---
 

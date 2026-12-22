@@ -1,6 +1,13 @@
+/**
+ * @vitest-environment jsdom
+ */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import React from "react";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
+
+// @ts-expect-error React act environment flag
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 import { VirtualTryOn } from "../VirtualTryOn";
 import { TryOnPrivacyScreen } from "../TryOnPrivacyScreen";
 import { TryOnControls } from "../TryOnControls";
@@ -13,6 +20,7 @@ import {
 } from "../../../hooks/use-try-on-state";
 import { useTryOnLoop } from "../../../hooks/use-try-on-loop";
 import { FacingMode } from "../../../lib/cv/camera-controller";
+import { TryOnController } from "../../../lib/cv/try-on-controller";
 
 function renderClean(element: React.ReactElement): string {
   return renderToString(element).replace(/<!--.*?-->/g, "");
@@ -27,7 +35,10 @@ vi.mock("../../../hooks/use-try-on-loop", () => ({
   useTryOnLoop: vi.fn(),
 }));
 
+const stubController = new TryOnController();
+
 interface MockStateOptions {
+  controller?: TryOnController;
   primaryState?: TryOnPrimaryState;
   trackingState?: TryOnTrackingState;
   error?: TryOnStateError | null;
@@ -44,6 +55,7 @@ interface MockStateOptions {
 
 function createMockState(options: MockStateOptions = {}) {
   return {
+    controller: options.controller ?? stubController,
     stream: null,
     tracker: null,
     primaryState: options.primaryState ?? "idle",
@@ -77,6 +89,14 @@ describe("VirtualTryOn - Component Presentation and Sub-component Wiring", () =>
       expect(html).toContain("VIRTUAL HAIRSTYLE FILTER");
       expect(html).toContain("ENABLE CAMERA");
       expect(html).toContain("PRIVACY FIRST");
+    });
+
+    it("renders canvas as non-interactive with pointer-events-none to prevent intercepting user input", () => {
+      vi.mocked(useTryOnState).mockReturnValue(createMockState());
+
+      const html = renderClean(<VirtualTryOn />);
+
+      expect(html).toMatch(/<canvas[^>]*pointer-events-none[^>]*>/);
     });
 
     it("renders loading state when permission is pending", () => {
@@ -257,6 +277,105 @@ describe("VirtualTryOn - Component Presentation and Sub-component Wiring", () =>
       const html = renderClean(element);
       expect(html).toContain("TRY AGAIN");
       expect(html).toContain("GO BACK");
+    });
+  });
+
+  describe("TTFF Session Start Time Tracking", () => {
+    it("captures and passes a fresh sessionStartTime to useTryOnLoop on start and retry", async () => {
+      let currentState = createMockState({ primaryState: "idle" });
+      vi.mocked(useTryOnState).mockImplementation(() => currentState);
+
+      const perfNowSpy = vi.spyOn(performance, "now");
+      perfNowSpy.mockReturnValue(1234.5);
+
+      const container = document.createElement("div");
+      document.body.appendChild(container);
+      const root = createRoot(container);
+
+      // 1. Initial mount in idle state
+      await act(async () => {
+        root.render(<VirtualTryOn />);
+      });
+
+      // Initially, no start has been triggered yet
+      expect(useTryOnLoop).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sessionStartTime: null }),
+      );
+
+      // 2. Trigger start (user clicks ENABLE CAMERA)
+      perfNowSpy.mockReturnValue(2500.0);
+      const enableBtn = container.querySelector("button");
+      expect(enableBtn?.textContent).toContain("ENABLE CAMERA");
+
+      await act(async () => {
+        enableBtn?.click();
+      });
+
+      expect(currentState.start).toHaveBeenCalledTimes(1);
+
+      // Simulate transition to running state
+      currentState = createMockState({
+        primaryState: "running",
+        isRunning: true,
+      });
+
+      await act(async () => {
+        root.render(<VirtualTryOn />);
+      });
+
+      // Verify fresh sessionStartTime (2500.0) was passed to useTryOnLoop
+      expect(useTryOnLoop).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sessionStartTime: 2500.0 }),
+      );
+
+      // 3. Simulate failure / error state
+      currentState = createMockState({
+        primaryState: "error",
+        error: {
+          type: "initialization-failure",
+          message: "Failed to load face tracker",
+        },
+      });
+
+      await act(async () => {
+        root.render(<VirtualTryOn />);
+      });
+
+      // 4. Trigger retry (user clicks TRY AGAIN)
+      perfNowSpy.mockReturnValue(6789.0);
+      const buttons = Array.from(container.querySelectorAll("button"));
+      const retryBtn = buttons.find((b) =>
+        b.textContent?.includes("TRY AGAIN"),
+      );
+      expect(retryBtn).toBeDefined();
+
+      await act(async () => {
+        retryBtn?.click();
+      });
+
+      expect(currentState.retry).toHaveBeenCalledTimes(1);
+
+      // Simulate transition back to running after retry
+      currentState = createMockState({
+        primaryState: "running",
+        isRunning: true,
+      });
+
+      await act(async () => {
+        root.render(<VirtualTryOn />);
+      });
+
+      // Verify updated fresh sessionStartTime (6789.0) was passed to useTryOnLoop
+      expect(useTryOnLoop).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sessionStartTime: 6789.0 }),
+      );
+
+      // Cleanup
+      await act(async () => {
+        root.unmount();
+      });
+      container.remove();
+      perfNowSpy.mockRestore();
     });
   });
 });

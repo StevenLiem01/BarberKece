@@ -27,10 +27,18 @@ export function useTryOnState(customController?: TryOnController) {
   const [facingMode, setFacingMode] = useState<FacingMode>("user");
 
   const controllerRef = useRef<TryOnController | null>(null);
-  if (controllerRef.current == null) {
-    controllerRef.current =
-      customController ??
-      new TryOnController({
+  const isOwnedRef = useRef<boolean>(false);
+
+  const getOrCreateController = useCallback(() => {
+    if (customController) {
+      isOwnedRef.current = false;
+      controllerRef.current = customController;
+      return customController;
+    }
+
+    if (!controllerRef.current) {
+      isOwnedRef.current = true;
+      controllerRef.current = new TryOnController({
         onStateChange: (s) => setPrimaryState(s),
         onTrackingStateChange: (t) => setTrackingState(t),
         onErrorChange: (err) => setError(err),
@@ -39,45 +47,56 @@ export function useTryOnState(customController?: TryOnController) {
         onCanFlipChange: (cf) => setCanFlip(cf),
         onFacingModeChange: (fm) => setFacingMode(fm),
       });
-  }
+    }
+    return controllerRef.current;
+  }, [customController]);
 
   const isRunning = primaryState === "running" && !!stream && !!tracker;
 
   const handleStart = useCallback(async () => {
-    await controllerRef.current?.start();
-  }, []);
+    await getOrCreateController().start();
+  }, [getOrCreateController]);
 
   const handleStop = useCallback(() => {
-    controllerRef.current?.stop();
-  }, []);
+    getOrCreateController().stop();
+  }, [getOrCreateController]);
 
   const handleRetry = useCallback(async () => {
-    await controllerRef.current?.retry();
-  }, []);
+    await getOrCreateController().retry();
+  }, [getOrCreateController]);
 
   const handleReset = useCallback(() => {
-    controllerRef.current?.reset();
-  }, []);
+    getOrCreateController().reset();
+  }, [getOrCreateController]);
 
-  const handleToggleFacingMode = useCallback(async () => {
-    return controllerRef.current?.toggleFacingMode();
-  }, []);
+  const handleToggleFacingMode = useCallback(
+    async (): Promise<MediaStream | null | undefined> => {
+      return getOrCreateController().toggleFacingMode();
+    },
+    [getOrCreateController],
+  );
 
   const handleTrackingStatusChange = useCallback(
     (status: "detected" | "lost") => {
-      controllerRef.current?.onTrackingStatusChange(status);
+      getOrCreateController().onTrackingStatusChange(status);
     },
-    [],
+    [getOrCreateController],
   );
 
   useEffect(() => {
-    const controller = controllerRef.current;
+    const controller = getOrCreateController();
+    const isOwned = isOwnedRef.current;
+
     return () => {
-      controller?.dispose();
+      if (isOwned) {
+        controller.dispose();
+        controllerRef.current = null;
+      }
     };
-  }, []);
+  }, [getOrCreateController]);
 
   return {
+    controller: getOrCreateController(),
     stream,
     tracker,
     primaryState,

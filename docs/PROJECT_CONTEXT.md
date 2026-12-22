@@ -779,31 +779,35 @@ Karena itu, virtual hairstyle filter akan dibuat sendiri menggunakan computer vi
 
 # 25. Teknologi Dasar Virtual Hair Filter
 
-Pipeline konsep:
+Current M6 Status:
+- Face Landmarker integration exists.
+- Landmark-based pose/fitting exists.
+- Dimensionless calibration exists.
+- Camera/mobile/performance work exists.
+- M6 remains WIP.
+- Manual geometry calibration is currently paused.
+- Hair Segmenter has NOT been implemented.
+- Segmentation POC has NOT been performed.
+- Hybrid adaptive fitting has NOT been implemented.
+- Production feasibility remains unknown.
+
+Pipeline konsep (Preferred candidate architecture, pending POC & validation):
 
 ```text
 Web Camera
-    ↓
-Face Detection
-    ↓
-Face Landmark Tracking
-    ↓
-Head Pose Estimation
-    ↓
-Hair / Head Region Analysis
-    ↓
-Hairstyle Asset Alignment
-    ↓
-Real-Time Rendering
+      │
+      ├── Face Landmark / Pose Analysis
+      │
+      └── Hair Segmentation
+               ↓
+      Face + Hair Geometry
+               ↓
+      Adaptive Hairstyle Alignment
+               ↓
+      Real-Time Rendering
 ```
 
-Pada versi yang lebih advanced dapat ditambahkan:
-
-```text
-Hair Segmentation
-```
-
-untuk meningkatkan realism.
+Jika segmentasi tidak feasible (too slow, tidak didukung, dsb), landmark-only fitting yang sudah ada (Face Landmark -> Alignment) tetap menjadi graceful fallback untuk Release 1.
 
 ---
 
@@ -811,22 +815,17 @@ untuk meningkatkan realism.
 
 Untuk real-time filter, penggunaan **Computer Vision / Machine Learning sangat relevan**.
 
-ML/CV dapat digunakan untuk:
+Saat ini M6 sudah merupakan arsitektur CV-assisted karena menggunakan Face Landmarker (ML).
+Hair segmentation akan menambahkan hair-region awareness melalui ML.
 
-- face detection,
-- facial landmark detection,
+ML/CV digunakan untuk inferensi sinyal:
+- face detection & landmark tracking,
 - head pose tracking,
-- hair segmentation,
-- atau image analysis.
+- hair segmentation (preferred candidate).
 
-Namun hairstyle rendering sendiri tidak harus sepenuhnya menggunakan ML.
-
-Rendering dapat menggunakan:
-
-- 2D asset,
-- 3D asset,
-- WebGL,
-- atau WebGPU.
+Catatan Penting:
+- Rendering itu sendiri tetap deterministik (client-side 2D/3D Canvas/WebGL) dan bukan merupakan generative ML.
+- Custom model training tidak diperlukan saat ini. Pendekatan awal harus menggunakan pretrained segmentation models.
 
 ---
 
@@ -861,31 +860,27 @@ Dengan pendekatan ini:
 
 # 28. Kandidat Teknologi untuk Hair Filter
 
-Teknologi yang dapat dipertimbangkan:
+Teknologi yang dipertimbangkan:
 
-### Face / Landmark Detection
-
-- MediaPipe
-- TensorFlow.js-compatible models
+### Face / Landmark Detection & Hair Segmentation
+- **MediaPipe** (Face Landmarker sudah terintegrasi; Hair Segmenter adalah kandidat POC utama karena kesamaan ekosistem).
+- TensorFlow.js-compatible models (sebagai alternatif jika dibutuhkan).
 
 ### ML Runtime
-
 - TensorFlow.js
 - MediaPipe
 - ONNX Runtime Web jika dibutuhkan
 
 ### Rendering
-
-- Canvas
+- Canvas (2D)
 - WebGL
 - WebGPU
 - Three.js jika menggunakan 3D model
 
 ### Camera
-
 - Browser MediaDevices / getUserMedia
 
-Teknologi final belum ditetapkan.
+Teknologi final (terutama untuk segmentasi dan render lanjut) belum ditetapkan secara absolut dan bergantung pada validasi performa di perangkat fisik.
 
 Pemilihan harus mempertimbangkan:
 

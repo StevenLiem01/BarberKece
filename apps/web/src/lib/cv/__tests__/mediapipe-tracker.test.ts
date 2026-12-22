@@ -160,4 +160,60 @@ describe("MediaPipeFaceTracker", () => {
     const result = tracker.detectForVideo(video, 3000);
     expect(result).toBeNull();
   });
+
+  it("accepts an HTMLCanvasElement as inference input and returns landmarks", async () => {
+    const mockLandmarks = [{ x: 0.5, y: 0.5, z: 0 }];
+    const mockLandmarker = {
+      detectForVideo: vi.fn().mockReturnValue({
+        faceLandmarks: [mockLandmarks],
+      }),
+      close: vi.fn(),
+    };
+
+    vi.mocked(FilesetResolver.forVisionTasks).mockResolvedValue({} as never);
+    vi.mocked(FaceLandmarker.createFromOptions).mockResolvedValue(
+      mockLandmarker as never,
+    );
+
+    const tracker = new MediaPipeFaceTracker();
+    await tracker.initialize();
+
+    const mockCanvas = {
+      width: 360,
+      height: 203,
+    } as unknown as HTMLCanvasElement;
+
+    const result = tracker.detectForVideo(mockCanvas, 4000);
+
+    expect(mockLandmarker.detectForVideo).toHaveBeenCalledWith(mockCanvas, 4000);
+    expect(result).toEqual({
+      landmarks: mockLandmarks,
+    });
+  });
+
+  it("returns null when an uninitialized or empty canvas (width/height 0) is passed", async () => {
+    const mockLandmarker = {
+      detectForVideo: vi.fn(),
+      close: vi.fn(),
+    };
+
+    vi.mocked(FilesetResolver.forVisionTasks).mockResolvedValue({} as never);
+    vi.mocked(FaceLandmarker.createFromOptions).mockResolvedValue(
+      mockLandmarker as never,
+    );
+
+    const tracker = new MediaPipeFaceTracker();
+    await tracker.initialize();
+
+    const emptyCanvas = {
+      width: 0,
+      height: 0,
+    } as unknown as HTMLCanvasElement;
+
+    const result = tracker.detectForVideo(emptyCanvas, 5000);
+
+    expect(result).toBeNull();
+    expect(mockLandmarker.detectForVideo).not.toHaveBeenCalled();
+  });
 });
+
