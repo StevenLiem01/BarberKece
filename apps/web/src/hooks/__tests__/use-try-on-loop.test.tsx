@@ -7,6 +7,10 @@ import { createRoot } from "react-dom/client";
 import {
   useTryOnLoop,
   HAIR_SEGMENTATION_MAX_CONSECUTIVE_FAILURES,
+  HAIR_SEGMENTATION_MAX_SNAPSHOT_AGE_MS,
+  evaluateHairGeometrySnapshot,
+  HairGeometrySnapshot,
+  HairSegmentationRuntimeHealth,
 } from "../use-try-on-loop";
 import { TryOnController } from "../../lib/cv/try-on-controller";
 import { MediaPipeFaceTracker } from "../../lib/cv/mediapipe-tracker";
@@ -927,6 +931,139 @@ describe("useTryOnLoop - Scheduling and Snapshot Behavior", () => {
       errorSpy.mockRestore();
       warnSpy.mockRestore();
       unmount();
+    });
+  });
+
+  describe("Stage 2B-4A: Snapshot Freshness, Health & Inverse-Letterbox Contract", () => {
+    const healthyState: HairSegmentationRuntimeHealth = {
+      status: "healthy",
+      consecutiveFailures: 0,
+      disabledForSession: false,
+    };
+
+    const disabledState: HairSegmentationRuntimeHealth = {
+      status: "disabled",
+      consecutiveFailures: 3,
+      disabledForSession: true,
+    };
+
+    const baseSnapshot: HairGeometrySnapshot = {
+      geometry: {
+        centroidX: 0.5,
+        centroidY: 0.5,
+        leftX: 0.25,
+        rightX: 0.75,
+        topY: 56 / 256,
+        bottomY: 128 / 256,
+        isValid: true,
+      },
+      sourceTimestampMs: 10000,
+      completedAtMs: 10050,
+      sessionId: 1,
+      sourceWidth: 1280,
+      sourceHeight: 720,
+      canvasWidth: 256,
+      canvasHeight: 256,
+    };
+
+    it("accepts a fresh, healthy, current-session snapshot and returns inverse-letterboxed source geometry", () => {
+      const result = evaluateHairGeometrySnapshot(
+        baseSnapshot,
+        healthyState,
+        1,
+        10300,
+      );
+
+      expect(result.isUsable).toBe(true);
+      expect(result.reason).toBe("usable");
+      expect(result.geometryAgeMs).toBe(250);
+      expect(result.sourceGeometry).not.toBeNull();
+      expect(result.sourceGeometry?.topY).toBeCloseTo(0.0, 6);
+      expect(result.sourceGeometry?.bottomY).toBeCloseTo(0.5, 6);
+      expect(result.sourceGeometry?.leftX).toBeCloseTo(0.25, 6);
+      expect(result.sourceGeometry?.rightX).toBeCloseTo(0.75, 6);
+    });
+
+    it("rejects snapshot when segmentation is disabled for the session", () => {
+      const result = evaluateHairGeometrySnapshot(
+        baseSnapshot,
+        disabledState,
+        1,
+        10100,
+      );
+
+      expect(result.isUsable).toBe(false);
+      expect(result.reason).toBe("disabled");
+      expect(result.sourceGeometry).toBeNull();
+    });
+
+    it("rejects null snapshot as no-snapshot", () => {
+      const result = evaluateHairGeometrySnapshot(null, healthyState, 1, 10100);
+
+      expect(result.isUsable).toBe(false);
+      expect(result.reason).toBe("no-snapshot");
+      expect(result.geometryAgeMs).toBeNull();
+      expect(result.sourceGeometry).toBeNull();
+    });
+
+    it("rejects snapshot from a prior session as session-mismatch", () => {
+      const result = evaluateHairGeometrySnapshot(
+        baseSnapshot,
+        healthyState,
+        2,
+        10100,
+      );
+
+      expect(result.isUsable).toBe(false);
+      expect(result.reason).toBe("session-mismatch");
+      expect(result.geometryAgeMs).toBeNull();
+      expect(result.sourceGeometry).toBeNull();
+    });
+
+    it("rejects stale snapshot older than maxAgeMs", () => {
+      const result = evaluateHairGeometrySnapshot(
+        baseSnapshot,
+        healthyState,
+        1,
+        baseSnapshot.completedAtMs + HAIR_SEGMENTATION_MAX_SNAPSHOT_AGE_MS + 1,
+      );
+
+      expect(result.isUsable).toBe(false);
+      expect(result.reason).toBe("stale");
+      expect(result.geometryAgeMs).toBe(
+        HAIR_SEGMENTATION_MAX_SNAPSHOT_AGE_MS + 1,
+      );
+      expect(result.sourceGeometry).toBeNull();
+    });
+
+    it("rejects invalid geometry or geometry strictly inside letterbox padding", () => {
+      const invalidRes = evaluateHairGeometrySnapshot(
+        {
+          ...baseSnapshot,
+          geometry: { ...baseSnapshot.geometry, isValid: false },
+        },
+        healthyState,
+        1,
+        10100,
+      );
+      expect(invalidRes.isUsable).toBe(false);
+      expect(invalidRes.reason).toBe("invalid-geometry");
+
+      const paddingOnlyRes = evaluateHairGeometrySnapshot(
+        {
+          ...baseSnapshot,
+          geometry: {
+            ...baseSnapshot.geometry,
+            topY: 10 / 256,
+            bottomY: 40 / 256,
+          },
+        },
+        healthyState,
+        1,
+        10100,
+      );
+      expect(paddingOnlyRes.isUsable).toBe(false);
+      expect(paddingOnlyRes.reason).toBe("invalid-geometry");
     });
   });
 });

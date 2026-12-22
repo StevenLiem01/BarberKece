@@ -323,6 +323,18 @@ export function TryOnMetrics({
             <div>2. pose: {p.poseMs.toFixed(1)}ms</div>
             <div>3. vidDraw: {p.videoDrawMs.toFixed(1)}ms</div>
             <div>4. hairDraw: {p.overlayDrawMs.toFixed(1)}ms</div>
+            <div>
+              5. seg:{" "}
+              {p.segmentationMs != null
+                ? `${p.segmentationMs.toFixed(1)}ms`
+                : "n/a"}
+            </div>
+            <div>
+              6. geoAge:{" "}
+              {p.geometryAgeMs != null
+                ? `${Math.round(p.geometryAgeMs)}ms`
+                : "n/a"}
+            </div>
           </div>
           <div className="text-white/80">
             drawSum: {(p.videoDrawMs + p.overlayDrawMs).toFixed(1)}ms

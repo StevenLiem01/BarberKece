@@ -91,3 +91,85 @@ export function extractHairGeometry(
     isValid: true,
   };
 }
+
+export interface LetterboxDimensions {
+  sourceWidth: number;
+  sourceHeight: number;
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+function clampUnit(value: number): number {
+  if (value < 0) return 0;
+  if (value > 1) return 1;
+  return value;
+}
+
+/**
+ * Inverse-maps normalized HairGeometry from letterboxed segmentation-canvas
+ * coordinate space [0, 1] back into normalized source-video coordinate space [0, 1].
+ *
+ * Assumes the source video was aspect-ratio-preserved and centered inside the
+ * segmentation canvas using `scale = min(canvasWidth / sourceWidth, canvasHeight / sourceHeight)`.
+ *
+ * Returns an invalid HairGeometry if input geometry is invalid, dimensions are invalid,
+ * or the mapped region falls completely outside the active source content bounds.
+ */
+export function inverseLetterboxHairGeometry(
+  geometry: HairGeometry,
+  dimensions: LetterboxDimensions,
+): HairGeometry {
+  if (!geometry.isValid) {
+    return { ...DEFAULT_INVALID_GEOMETRY };
+  }
+
+  const { sourceWidth, sourceHeight, canvasWidth, canvasHeight } = dimensions;
+  if (
+    !Number.isFinite(sourceWidth) ||
+    !Number.isFinite(sourceHeight) ||
+    !Number.isFinite(canvasWidth) ||
+    !Number.isFinite(canvasHeight) ||
+    sourceWidth <= 0 ||
+    sourceHeight <= 0 ||
+    canvasWidth <= 0 ||
+    canvasHeight <= 0
+  ) {
+    return { ...DEFAULT_INVALID_GEOMETRY };
+  }
+
+  const scale = Math.min(
+    canvasWidth / sourceWidth,
+    canvasHeight / sourceHeight,
+  );
+  const drawWidth = sourceWidth * scale;
+  const drawHeight = sourceHeight * scale;
+  const offsetX = (canvasWidth - drawWidth) / 2;
+  const offsetY = (canvasHeight - drawHeight) / 2;
+
+  const normOffsetX = offsetX / canvasWidth;
+  const normOffsetY = offsetY / canvasHeight;
+  const normContentWidth = drawWidth / canvasWidth;
+  const normContentHeight = drawHeight / canvasHeight;
+
+  const mapX = (u: number) => clampUnit((u - normOffsetX) / normContentWidth);
+  const mapY = (v: number) => clampUnit((v - normOffsetY) / normContentHeight);
+
+  const leftX = mapX(geometry.leftX);
+  const rightX = mapX(geometry.rightX);
+  const topY = mapY(geometry.topY);
+  const bottomY = mapY(geometry.bottomY);
+
+  if (rightX <= leftX || bottomY <= topY) {
+    return { ...DEFAULT_INVALID_GEOMETRY };
+  }
+
+  return {
+    centroidX: mapX(geometry.centroidX),
+    centroidY: mapY(geometry.centroidY),
+    topY,
+    bottomY,
+    leftX,
+    rightX,
+    isValid: true,
+  };
+}

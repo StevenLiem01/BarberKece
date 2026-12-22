@@ -155,4 +155,66 @@ describe("PerformanceCollector", () => {
     collector.startSession(1000);
     expect(collector.getMetrics().profile).toBeUndefined();
   });
+
+  it("averages segmentationMs only across frames where segmentation ran and tracks latest geometryAgeMs", () => {
+    collector.startSession(0);
+
+    // Frame 1: segmentation ran (200ms), geometryAgeMs = 10ms
+    collector.trackFrame(100, 320, {
+      inferenceMs: 12,
+      poseMs: 2,
+      videoDrawMs: 3,
+      overlayDrawMs: 3,
+      videoWidth: 1280,
+      videoHeight: 720,
+      segmentationMs: 200,
+      geometryAgeMs: 10,
+    });
+
+    // Frame 2: segmentation did NOT run (cooldown), geometryAgeMs = 120ms
+    collector.trackFrame(420, 440, {
+      inferenceMs: 12,
+      poseMs: 2,
+      videoDrawMs: 3,
+      overlayDrawMs: 3,
+      videoWidth: 1280,
+      videoHeight: 720,
+      geometryAgeMs: 120,
+    });
+
+    // Frame 3: segmentation ran (240ms), geometryAgeMs = 8ms
+    collector.trackFrame(600, 860, {
+      inferenceMs: 12,
+      poseMs: 2,
+      videoDrawMs: 3,
+      overlayDrawMs: 3,
+      videoWidth: 1280,
+      videoHeight: 720,
+      segmentationMs: 240,
+      geometryAgeMs: 8,
+    });
+
+    const metrics = collector.getMetrics();
+    // Average of [200, 240] = 220 (NOT diluted by frame 2 where segmentation did not run)
+    expect(metrics.profile?.segmentationMs).toBe(220);
+    expect(metrics.profile?.geometryAgeMs).toBe(8);
+  });
+
+  it("reports null segmentationMs and null geometryAgeMs when segmentation has not run", () => {
+    collector.startSession(0);
+
+    collector.trackFrame(100, 120, {
+      inferenceMs: 10,
+      poseMs: 2,
+      videoDrawMs: 3,
+      overlayDrawMs: 3,
+      videoWidth: 1280,
+      videoHeight: 720,
+      geometryAgeMs: null,
+    });
+
+    const metrics = collector.getMetrics();
+    expect(metrics.profile?.segmentationMs).toBeNull();
+    expect(metrics.profile?.geometryAgeMs).toBeNull();
+  });
 });

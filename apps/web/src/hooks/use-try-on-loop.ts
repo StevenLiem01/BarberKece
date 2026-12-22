@@ -3,6 +3,7 @@ import { MediaPipeFaceTracker } from "../lib/cv/mediapipe-tracker";
 import {
   extractPose,
   solveTransform,
+  inverseLetterboxHairGeometry,
   AssetCalibration,
   HairGeometry,
 } from "@barberkece/core/try-on";
@@ -37,6 +38,12 @@ const HAIR_SEGMENTATION_MIN_INTERVAL_MS = 500;
  * disabling hair segmentation for the remainder of the current try-on session.
  */
 export const HAIR_SEGMENTATION_MAX_CONSECUTIVE_FAILURES = 3;
+
+/**
+ * EXPERIMENTAL SAFETY VALUE
+ * Maximum age (ms) for a HairGeometrySnapshot to be considered fresh for future consumers.
+ */
+export const HAIR_SEGMENTATION_MAX_SNAPSHOT_AGE_MS = 1500;
 
 // EXPERIMENTAL BENCHMARK BASELINE
 const HAIR_SEGMENTATION_INFERENCE_WIDTH = 256;
@@ -112,6 +119,116 @@ export interface HairGeometrySnapshot {
   geometry: HairGeometry;
   sourceTimestampMs: number;
   completedAtMs: number;
+  /** Session identifier that produced this snapshot (prevents cross-session stale reuse). */
+  sessionId: number;
+  /** Source video dimensions at the time of segmentation (for inverse letterbox mapping). */
+  sourceWidth: number;
+  sourceHeight: number;
+  /** Letterboxed segmentation canvas dimensions (currently 256x256). */
+  canvasWidth: number;
+  canvasHeight: number;
+}
+
+export type HairGeometryUsabilityReason =
+  | "usable"
+  | "no-snapshot"
+  | "disabled"
+  | "session-mismatch"
+  | "stale"
+  | "invalid-geometry";
+
+export interface UsableHairGeometryResult {
+  isUsable: boolean;
+  reason: HairGeometryUsabilityReason;
+  geometryAgeMs: number | null;
+  /** Source-video normalized [0, 1] HairGeometry after inverse letterbox mapping, or null if unusable. */
+  sourceGeometry: HairGeometry | null;
+}
+
+/**
+ * Pure freshness, session, health, and inverse-letterbox evaluation contract
+ * for future adaptive-fitting consumers of HairGeometrySnapshot.
+ */
+export function evaluateHairGeometrySnapshot(
+  snapshot: HairGeometrySnapshot | null,
+  health: HairSegmentationRuntimeHealth,
+  currentSessionId: number,
+  nowMs: number,
+  maxAgeMs = HAIR_SEGMENTATION_MAX_SNAPSHOT_AGE_MS,
+): UsableHairGeometryResult {
+  const geometryAgeMs =
+    snapshot && snapshot.sessionId === currentSessionId
+      ? Math.max(0, nowMs - snapshot.completedAtMs)
+      : null;
+
+  if (health.disabledForSession) {
+    return {
+      isUsable: false,
+      reason: "disabled",
+      geometryAgeMs,
+      sourceGeometry: null,
+    };
+  }
+
+  if (!snapshot) {
+    return {
+      isUsable: false,
+      reason: "no-snapshot",
+      geometryAgeMs: null,
+      sourceGeometry: null,
+    };
+  }
+
+  if (snapshot.sessionId !== currentSessionId) {
+    return {
+      isUsable: false,
+      reason: "session-mismatch",
+      geometryAgeMs: null,
+      sourceGeometry: null,
+    };
+  }
+
+  const ageMs = Math.max(0, nowMs - snapshot.completedAtMs);
+  if (ageMs > maxAgeMs) {
+    return {
+      isUsable: false,
+      reason: "stale",
+      geometryAgeMs: ageMs,
+      sourceGeometry: null,
+    };
+  }
+
+  if (!snapshot.geometry.isValid) {
+    return {
+      isUsable: false,
+      reason: "invalid-geometry",
+      geometryAgeMs: ageMs,
+      sourceGeometry: null,
+    };
+  }
+
+  const sourceGeometry = inverseLetterboxHairGeometry(snapshot.geometry, {
+    sourceWidth: snapshot.sourceWidth,
+    sourceHeight: snapshot.sourceHeight,
+    canvasWidth: snapshot.canvasWidth,
+    canvasHeight: snapshot.canvasHeight,
+  });
+
+  if (!sourceGeometry.isValid) {
+    return {
+      isUsable: false,
+      reason: "invalid-geometry",
+      geometryAgeMs: ageMs,
+      sourceGeometry: null,
+    };
+  }
+
+  return {
+    isUsable: true,
+    reason: "usable",
+    geometryAgeMs: ageMs,
+    sourceGeometry,
+  };
 }
 
 export function useTryOnLoop({
@@ -138,6 +255,7 @@ export function useTryOnLoop({
 
   const lastSegmentationTimeMs = useRef<number>(0);
   const latestSnapshot = useRef<HairGeometrySnapshot | null>(null);
+  const sessionIdRef = useRef<number>(0);
   const segmentationHealth = useRef<HairSegmentationRuntimeHealth>(
     createInitialSegmentationHealth(),
   );
@@ -186,6 +304,7 @@ export function useTryOnLoop({
       prevSession.sessionStartTime !== sessionStartTime;
 
     if (isNewSession) {
+      sessionIdRef.current += 1;
       activeSessionRef.current = {
         isActive: true,
         controller,
@@ -272,6 +391,7 @@ export function useTryOnLoop({
         }
 
         // 2b. Synchronous Hair Segmentation (Throttled + Runtime Failure Policy)
+        let segmentationMs: number | undefined;
         const health = segmentationHealth.current;
         if (!health.disabledForSession) {
           const segmenter = controller?.getSegmenter() ?? null;
@@ -322,11 +442,13 @@ export function useTryOnLoop({
                   );
                   segCtx.drawImage(video, dx, dy, dW, dH);
 
+                  const t0_seg = performance.now();
                   const geometry = segmenter.segmentForVideo(
                     segCanvas,
                     timestamp,
                   );
                   const completedAtMs = performance.now();
+                  segmentationMs = Math.max(0, completedAtMs - t0_seg);
 
                   // Successful execution (including geometry.isValid === false)
                   // resets the consecutive runtime failure counter.
@@ -337,6 +459,11 @@ export function useTryOnLoop({
                       geometry,
                       sourceTimestampMs: timestamp,
                       completedAtMs,
+                      sessionId: sessionIdRef.current,
+                      sourceWidth: vW,
+                      sourceHeight: vH,
+                      canvasWidth: HAIR_SEGMENTATION_INFERENCE_WIDTH,
+                      canvasHeight: HAIR_SEGMENTATION_INFERENCE_HEIGHT,
                     };
                   }
                 }
@@ -435,7 +562,13 @@ export function useTryOnLoop({
             // 5. total processed-frame time
             const endRenderTs = performance.now();
 
-            // 6. actual video dimensions and inference dimensions
+            // 6. actual video dimensions, inference dimensions, and segmentation telemetry
+            const currentSnap = latestSnapshot.current;
+            const geometryAgeMs =
+              currentSnap && currentSnap.sessionId === sessionIdRef.current
+                ? Math.max(0, endRenderTs - currentSnap.completedAtMs)
+                : null;
+
             collector.current.trackFrame(startProcessingTs, endRenderTs, {
               inferenceMs,
               poseMs,
@@ -443,6 +576,8 @@ export function useTryOnLoop({
               overlayDrawMs,
               videoWidth: actualInferenceWidth,
               videoHeight: actualInferenceHeight,
+              segmentationMs,
+              geometryAgeMs,
             });
 
             if (onMetricsChange && collector.current.shouldEmit(endRenderTs)) {

@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { extractHairGeometry } from "../hair-geometry.js";
+import {
+  extractHairGeometry,
+  inverseLetterboxHairGeometry,
+} from "../hair-geometry.js";
 
 describe("extractHairGeometry", () => {
   it("returns invalid geometry for an empty mask", () => {
@@ -155,5 +158,171 @@ describe("extractHairGeometry", () => {
       minValidPixels: 1,
     });
     expect(allowedResult.isValid).toBe(true);
+  });
+});
+
+describe("inverseLetterboxHairGeometry", () => {
+  it("inverts vertical letterboxing for 1280x720 landscape video on 256x256 canvas", () => {
+    // 1280x720 -> 256x144 centered on 256x256 => top/bottom padding = 56px
+    // Top of active video = 56/256, bottom = 200/256
+    const letterboxGeometry = {
+      centroidX: 0.5,
+      centroidY: 0.5,
+      leftX: 0.25,
+      rightX: 0.75,
+      topY: 56 / 256,
+      bottomY: 128 / 256, // exactly vertical midpoint of active video
+      isValid: true,
+    };
+
+    const mapped = inverseLetterboxHairGeometry(letterboxGeometry, {
+      sourceWidth: 1280,
+      sourceHeight: 720,
+      canvasWidth: 256,
+      canvasHeight: 256,
+    });
+
+    expect(mapped.isValid).toBe(true);
+    expect(mapped.leftX).toBeCloseTo(0.25, 6);
+    expect(mapped.rightX).toBeCloseTo(0.75, 6);
+    expect(mapped.topY).toBeCloseTo(0.0, 6);
+    expect(mapped.bottomY).toBeCloseTo(0.5, 6);
+    expect(mapped.centroidX).toBeCloseTo(0.5, 6);
+    expect(mapped.centroidY).toBeCloseTo(0.5, 6);
+  });
+
+  it("inverts horizontal letterboxing for 720x1280 portrait video on 256x256 canvas", () => {
+    // 720x1280 -> 144x256 centered on 256x256 => left/right padding = 56px
+    const letterboxGeometry = {
+      centroidX: 128 / 256,
+      centroidY: 0.25,
+      leftX: 56 / 256,
+      rightX: 200 / 256,
+      topY: 0.1,
+      bottomY: 0.4,
+      isValid: true,
+    };
+
+    const mapped = inverseLetterboxHairGeometry(letterboxGeometry, {
+      sourceWidth: 720,
+      sourceHeight: 1280,
+      canvasWidth: 256,
+      canvasHeight: 256,
+    });
+
+    expect(mapped.isValid).toBe(true);
+    expect(mapped.leftX).toBeCloseTo(0.0, 6);
+    expect(mapped.rightX).toBeCloseTo(1.0, 6);
+    expect(mapped.topY).toBeCloseTo(0.1, 6);
+    expect(mapped.bottomY).toBeCloseTo(0.4, 6);
+    expect(mapped.centroidX).toBeCloseTo(0.5, 6);
+    expect(mapped.centroidY).toBeCloseTo(0.25, 6);
+  });
+
+  it("acts as identity for square source video on square canvas", () => {
+    const geom = {
+      centroidX: 0.4,
+      centroidY: 0.3,
+      leftX: 0.2,
+      rightX: 0.6,
+      topY: 0.1,
+      bottomY: 0.5,
+      isValid: true,
+    };
+
+    const mapped = inverseLetterboxHairGeometry(geom, {
+      sourceWidth: 512,
+      sourceHeight: 512,
+      canvasWidth: 256,
+      canvasHeight: 256,
+    });
+
+    expect(mapped).toEqual(geom);
+  });
+
+  it("returns invalid geometry when region lies entirely inside letterbox padding", () => {
+    const paddingOnly = {
+      centroidX: 0.5,
+      centroidY: 20 / 256,
+      leftX: 0.2,
+      rightX: 0.8,
+      topY: 10 / 256,
+      bottomY: 40 / 256, // strictly above 56/256
+      isValid: true,
+    };
+
+    const mapped = inverseLetterboxHairGeometry(paddingOnly, {
+      sourceWidth: 1280,
+      sourceHeight: 720,
+      canvasWidth: 256,
+      canvasHeight: 256,
+    });
+
+    expect(mapped.isValid).toBe(false);
+  });
+
+  it("clamps coordinates partially overlapping padding to [0, 1]", () => {
+    const overlapping = {
+      centroidX: 0.5,
+      centroidY: 0.5,
+      leftX: 0.2,
+      rightX: 0.8,
+      topY: 30 / 256, // extends into top padding
+      bottomY: 230 / 256, // extends into bottom padding
+      isValid: true,
+    };
+
+    const mapped = inverseLetterboxHairGeometry(overlapping, {
+      sourceWidth: 1280,
+      sourceHeight: 720,
+      canvasWidth: 256,
+      canvasHeight: 256,
+    });
+
+    expect(mapped.isValid).toBe(true);
+    expect(mapped.topY).toBe(0);
+    expect(mapped.bottomY).toBe(1);
+  });
+
+  it("returns invalid geometry for invalid input geometry or invalid dimensions", () => {
+    const valid = {
+      centroidX: 0.5,
+      centroidY: 0.5,
+      leftX: 0.2,
+      rightX: 0.8,
+      topY: 0.3,
+      bottomY: 0.7,
+      isValid: true,
+    };
+
+    expect(
+      inverseLetterboxHairGeometry(
+        { ...valid, isValid: false },
+        {
+          sourceWidth: 1280,
+          sourceHeight: 720,
+          canvasWidth: 256,
+          canvasHeight: 256,
+        },
+      ).isValid,
+    ).toBe(false);
+
+    expect(
+      inverseLetterboxHairGeometry(valid, {
+        sourceWidth: 0,
+        sourceHeight: 720,
+        canvasWidth: 256,
+        canvasHeight: 256,
+      }).isValid,
+    ).toBe(false);
+
+    expect(
+      inverseLetterboxHairGeometry(valid, {
+        sourceWidth: 1280,
+        sourceHeight: NaN,
+        canvasWidth: 256,
+        canvasHeight: 256,
+      }).isValid,
+    ).toBe(false);
   });
 });

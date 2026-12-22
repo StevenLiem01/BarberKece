@@ -6,6 +6,10 @@ export interface FrameTimingBreakdown {
   totalFrameMs: number;
   videoWidth: number;
   videoHeight: number;
+  /** Rolling average hair segmentation inference time (ms) across frames where segmentation ran; null if none ran in window. */
+  segmentationMs?: number | null;
+  /** Age (ms) of the latest current-session hair geometry snapshot at render time; null if unavailable. */
+  geometryAgeMs?: number | null;
 }
 
 export interface FrameTimingInput {
@@ -15,6 +19,8 @@ export interface FrameTimingInput {
   overlayDrawMs: number;
   videoWidth: number;
   videoHeight: number;
+  segmentationMs?: number;
+  geometryAgeMs?: number | null;
 }
 
 export interface TryOnMetrics {
@@ -41,9 +47,11 @@ export class PerformanceCollector {
     videoDrawMs: number;
     overlayDrawMs: number;
     totalFrameMs: number;
+    segmentationMs?: number;
   }[] = [];
   private lastVideoWidth = 0;
   private lastVideoHeight = 0;
+  private lastGeometryAgeMs: number | null = null;
 
   private sessionStartTime: number | null = null;
   private timeToFirstFrameMs: number | null = null;
@@ -65,6 +73,7 @@ export class PerformanceCollector {
     this.profileSamples = [];
     this.lastVideoWidth = 0;
     this.lastVideoHeight = 0;
+    this.lastGeometryAgeMs = null;
     this.currentFps = 0;
     this.currentLatency = 0;
     this.lastEmitTime = timestamp;
@@ -91,12 +100,16 @@ export class PerformanceCollector {
     if (profileInput) {
       this.lastVideoWidth = profileInput.videoWidth;
       this.lastVideoHeight = profileInput.videoHeight;
+      if (profileInput.geometryAgeMs !== undefined) {
+        this.lastGeometryAgeMs = profileInput.geometryAgeMs;
+      }
       this.profileSamples.push({
         inferenceMs: profileInput.inferenceMs,
         poseMs: profileInput.poseMs,
         videoDrawMs: profileInput.videoDrawMs,
         overlayDrawMs: profileInput.overlayDrawMs,
         totalFrameMs: latency,
+        segmentationMs: profileInput.segmentationMs,
       });
     }
 
@@ -150,6 +163,8 @@ export class PerformanceCollector {
       let sumVideoDraw = 0;
       let sumOverlayDraw = 0;
       let sumTotalFrame = 0;
+      let sumSegmentation = 0;
+      let segmentationCount = 0;
 
       for (let i = 0; i < sampleCount; i++) {
         const s = this.profileSamples[i];
@@ -158,6 +173,10 @@ export class PerformanceCollector {
         sumVideoDraw += s.videoDrawMs;
         sumOverlayDraw += s.overlayDrawMs;
         sumTotalFrame += s.totalFrameMs;
+        if (s.segmentationMs !== undefined) {
+          sumSegmentation += s.segmentationMs;
+          segmentationCount++;
+        }
       }
 
       profile = {
@@ -168,6 +187,9 @@ export class PerformanceCollector {
         totalFrameMs: sumTotalFrame / sampleCount,
         videoWidth: this.lastVideoWidth,
         videoHeight: this.lastVideoHeight,
+        segmentationMs:
+          segmentationCount > 0 ? sumSegmentation / segmentationCount : null,
+        geometryAgeMs: this.lastGeometryAgeMs,
       };
     }
 
